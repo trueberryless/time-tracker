@@ -23,3 +23,7 @@ export const scopes = scopesFor({
 })
 
 export const baseScopes = scopesFor({ collections })
+
+export function hasVaultScope(granted: string | undefined): boolean {
+  return Boolean(granted?.split(/\s+/).some((scope) => scope.startsWith(`space:${lexicons.vault.nsid}`)))
+}

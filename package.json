@@ -45,7 +45,7 @@
     "@nuxt/ui": "^4.11.1",
     "@vueuse/core": "^15.0.0",
     "@vueuse/nuxt": "^15.0.0",
-    "airspace": "^0.1.6",
+    "airspace": "^0.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

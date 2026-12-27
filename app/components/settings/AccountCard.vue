@@ -4,6 +4,7 @@ import { toast } from 'vue-sonner'
 
 const authUser = useAuthUser()
 const { lastError, spaceAccess, status, target } = useSyncState()
+const vaultAccess = useVaultAccess()
 const handle = ref('')
 const signingIn = ref(false)
 const signInError = ref<string | null>(null)
@@ -41,7 +42,7 @@ async function signIn() {
   signingIn.value = true
   signInError.value = null
   try {
-    await signInWithAtproto(identifier)
+    await signInWithAtproto(identifier, { redirect: `${window.location.pathname}${window.location.search}` })
   } catch (error) {
     console.error('[time-tracker] The ATproto sign-in failed.', error)
     signInError.value = 'We could not start the sign-in. Please check your handle and try again.'
@@ -127,6 +128,9 @@ async function stopStoringPublicly() {
           Copies that other services already made cannot be removed.
         </p>
       </ConfirmPopover>
+      <Button v-if="vaultAccess === 'missing'" :disabled="!online" @click="requestVaultAccess()">
+        Allow private storage
+      </Button>
       <Button variant="outline" @click="signOut()">Sign out</Button>
       <ConfirmPopover
         v-if="canRemoveDeviceData"

@@ -6,7 +6,6 @@ const BATCH_SIZE = 100
 const MIN_RETRY_MS = 5000
 const MAX_RETRY_MS = 5 * 60 * 1000
 const PUBLIC_OPT_IN_PREFIX = 'time-tracker-public-opt-in:'
-const SPACE_SCOPE_PREFIX = 'space:'
 const SCOPE_MESSAGE_RE = /scope|space declaration|retrieve space|not authorized|forbidden/i
 const REFRESH_INTERVAL_MS = 60 * 1000
 const SESSION_MESSAGE_RE = /invalid_grant|token.*(expired|revoked)|session.*(expired|revoked|deleted)|401/i
@@ -403,12 +402,7 @@ async function resolveSpaceAccess(airspace: TrackerAirspace): Promise<SpaceAcces
   const supported = await airspace.vault.supported().catch(() => false)
   if (!supported) return 'unsupported'
 
-  const scope = await oauthSession
-    ?.getTokenInfo(false)
-    .then((info) => String(info.scope))
-    .catch(() => '')
-  if (scope !== undefined && !scope.split(' ').some((part) => part.startsWith(SPACE_SCOPE_PREFIX))) return 'denied'
-
+  if (useVaultAccess().value === 'missing') return 'denied'
   return 'granted'
 }
 
