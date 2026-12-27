@@ -44,7 +44,7 @@ export default defineNuxtConfig({
 
   devServer: { host: '127.0.0.1' },
 
-  modules: ['@nuxt/ui', '@vueuse/nuxt'],
+  modules: ['@nuxt/ui', '@vueuse/nuxt', '@vite-pwa/nuxt'],
 
   css: ['~/assets/css/main.css'],
 
@@ -57,7 +57,10 @@ export default defineNuxtConfig({
 
   runtimeConfig: { public: { commit: buildCommit() } },
 
+  experimental: { checkOutdatedBuildInterval: false },
+
   routeRules: {
+    '/app-shell': { prerender: true, ssr: false },
     '/**': {
       headers:
         process.env.NODE_ENV === 'production'
@@ -90,10 +93,78 @@ export default defineNuxtConfig({
         { property: 'og:image:alt', content: OG_IMAGE_ALT },
         { name: 'twitter:card', content: 'summary_large_image' },
         { name: 'twitter:image', content: OG_IMAGE_URL },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+        { name: 'apple-mobile-web-app-title', content: 'Time Tracker' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
         { name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' },
         { name: 'theme-color', content: '#000000', media: '(prefers-color-scheme: dark)' },
       ],
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
+    },
+  },
+
+  pwa: {
+    registerType: 'prompt',
+    injectRegister: false,
+    client: { registerPlugin: false },
+    manifest: {
+      id: '/',
+      name: 'Time Tracker',
+      short_name: 'Time Tracker',
+      description: 'Track the time you spend on your projects.',
+      theme_color: '#000000',
+      background_color: '#000000',
+      display: 'standalone',
+      start_url: '/',
+      scope: '/',
+      categories: ['productivity'],
+      icons: [
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: '/pwa-monochrome-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'monochrome' },
+      ],
+    },
+    workbox: {
+      navigateFallback: null,
+      globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+      runtimeCaching: [
+        {
+          urlPattern: ({ request, url }) =>
+            request.mode === 'navigate' && !/^\/(?:api|\.netlify)\/|^\/oauth-client-metadata\.json$/.test(url.pathname),
+          handler: async ({ request }) => {
+            const shell = () => caches.match('/app-shell', { ignoreSearch: true })
+            const reloading =
+              (request as Request & { isReloadNavigation?: boolean }).isReloadNavigation === true ||
+              request.cache === 'no-cache' ||
+              request.cache === 'reload'
+            if (reloading) {
+              const network = fetch(request)
+              const timeout = new Promise<undefined>((resolve) => setTimeout(resolve, 4000))
+              const response = await Promise.race([network, timeout]).catch(() => undefined)
+              if (response && response.status < 500) return response
+              return (await shell()) ?? network
+            }
+            return (await shell()) ?? fetch(request)
+          },
+        },
+        {
+          urlPattern: /\/api\/_nuxt_icon\//,
+          handler: 'StaleWhileRevalidate',
+          options: { cacheName: 'time-tracker-icons', expiration: { maxEntries: 100 } },
+        },
+      ],
+      clientsClaim: true,
+      sourcemap: false,
+    },
+    devOptions: {
+      enabled: false,
+      type: 'module',
     },
   },
 

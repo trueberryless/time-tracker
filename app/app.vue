@@ -27,6 +27,7 @@ useHead({ htmlAttrs: { dir, lang: current } })
       ui: { viewport: 'max-lg:bottom-[calc(var(--bottom-nav-height)+var(--timer-height)+1rem)]' },
     }"
   >
+    <NuxtPwaManifest />
     <NuxtRouteAnnouncer />
     <NuxtLayout>
       <NuxtPage />

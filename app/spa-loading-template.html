@@ -1,0 +1,40 @@
+<div class="tt-splash">
+  <svg width="72" height="72" viewBox="0 0 320 320" style="animation: tt-pulse 1.2s ease-in-out infinite">
+    <rect x="24" y="24" width="272" height="272" rx="76" fill="#2f68c5" />
+    <g stroke="#fff" stroke-width="26" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="160" cy="172" r="72" />
+      <path d="M160 134v38l24 18M136 72h48" />
+    </g>
+  </svg>
+  <style>
+    .tt-splash {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+    }
+    @media (prefers-color-scheme: dark) {
+      .tt-splash {
+        background: #000;
+      }
+    }
+    @keyframes tt-pulse {
+      0%,
+      100% {
+        opacity: 0.45;
+        transform: scale(0.96);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .tt-splash svg {
+        animation: none !important;
+      }
+    }
+  </style>
+</div>

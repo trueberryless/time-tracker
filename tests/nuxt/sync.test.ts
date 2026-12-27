@@ -1,3 +1,4 @@
+import { ScopeError } from 'airspace'
 import { describe, expect, it, vi } from 'vitest'
 
 import { createFakeStorage } from '../support/airspace'
@@ -83,6 +84,29 @@ describe('syncNow', () => {
     await syncNow()
 
     expect(airspace.storage.vault.task.get('task-a')).toMatchObject({ name: 'Edited meanwhile' })
+  })
+
+  it('falls back to the device when the permission is missing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const airspace = await signIn()
+    airspace.vault.manage.ensure.mockRejectedValue(
+      Object.assign(Object.create(ScopeError.prototype) as Error, { message: 'scope' }),
+    )
+    await fillStore()
+    await syncNow()
+
+    expect(useVaultAccess().value).toBe('missing')
+    expect(useSync().target.value).toBe('device')
+    expect(await getPending()).toBeGreaterThan(0)
+  })
+
+  it('reports when the device can not save', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(getDb(), 'transaction').mockRejectedValueOnce(new Error('QuotaExceededError'))
+    await addProject({ ...createProject(), name: 'Garden' })
+
+    expect(useStoreError().value).toBe(true)
+    expect(useTrackerUser().value.projects).toHaveLength(1)
   })
 
   it('stores nothing in the account without private storage or an opt-in', async () => {
