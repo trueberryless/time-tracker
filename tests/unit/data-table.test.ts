@@ -39,6 +39,36 @@ describe('sortRows', () => {
   })
 })
 
+describe('sorting other values', () => {
+  it('orders numbers and dates and puts empty values last', () => {
+    const cells = [
+      { id: 'a', value: new Date(2) },
+      { id: 'b', value: undefined },
+      { id: 'c', value: new Date(1) },
+    ]
+    const dates: TableColumn<(typeof cells)[number]>[] = [
+      { accessor: (row) => row.value, breakpoints: [], id: 'value' },
+    ]
+    const numbers: TableColumn<{ id: string; value: number }>[] = [
+      { accessor: (row) => row.value, breakpoints: [], id: 'value' },
+    ]
+
+    expect(sortRows(cells, dates, { desc: false, id: 'value' }).map((r) => r.id)).toEqual(['c', 'a', 'b'])
+    expect(
+      sortRows(
+        [
+          { id: 'a', value: 10 },
+          { id: 'b', value: 9 },
+        ],
+        numbers,
+        { desc: false, id: 'value' },
+      ).map((r) => r.id),
+    ).toEqual(['b', 'a'])
+    expect(sortRows(cells, dates, null)).toBe(cells)
+    expect(sortRows(cells, dates, { desc: false, id: 'missing' })).toBe(cells)
+  })
+})
+
 describe('getVisibleColumns', () => {
   it('respects breakpoints, hidden columns and per-breakpoint order', () => {
     expect(getVisibleColumns(columns, 'mobile', new Set()).map((c) => c.id)).toEqual(['name'])
