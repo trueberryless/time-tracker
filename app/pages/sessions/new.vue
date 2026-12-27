@@ -19,13 +19,13 @@ const taskId = computed({
   },
 })
 
-function saveSession() {
+function save() {
   if (!taskId.value) {
     toast('Please select a task!')
     form.value?.focusTask()
     return
   }
-  addSession(taskId.value, session.value)
+  void saveSession(session.value, taskId.value)
   navigateTo(`/sessions/${session.value.id}`)
 }
 </script>
@@ -33,7 +33,7 @@ function saveSession() {
 <template>
   <LoadingAlert v-if="!user" />
   <PageContainer v-else>
-    <form class="grid flex-1 auto-rows-max gap-4" @submit.prevent="saveSession">
+    <form class="grid flex-1 auto-rows-max gap-4" @submit.prevent="save">
       <div class="flex items-center gap-4">
         <h1 class="sr-only">New Session</h1>
         <Badge variant="outline" class="bg-background ml-auto py-2 sm:ml-0">

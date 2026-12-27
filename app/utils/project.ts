@@ -2,9 +2,9 @@ export function createProject(now = new Date()): Project {
   return {
     archivedAt: null,
     createdAt: now,
-    id: crypto.randomUUID(),
+    id: nextTid(),
     lastUpdatedAt: now,
-    name: 'New Project',
+    name: '',
     priority: 'medium',
     status: 'planned',
     tasks: [],

@@ -5,7 +5,8 @@ import { DialogDescription, DialogTitle } from 'reka-ui'
 const route = useRoute()
 const { isAccount, user } = useTracker()
 const authUser = useAuthUser()
-const { status, target } = useSyncState()
+const { status, target } = useSync()
+const { exportJson } = useBackup()
 const isSheetOpen = ref(false)
 
 const links = [
@@ -117,7 +118,7 @@ function linkClass(isActive: boolean) {
           <DropdownMenuItem as-child>
             <NuxtLink to="/settings">Settings</NuxtLink>
           </DropdownMenuItem>
-          <DropdownMenuItem @select="exportNow">Export data</DropdownMenuItem>
+          <DropdownMenuItem @select="exportJson">Export data</DropdownMenuItem>
           <DropdownMenuItem v-if="isAccount" @select="signOut()">Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

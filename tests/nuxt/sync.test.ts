@@ -1,351 +1,163 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { createTestUser } from '../support/user'
+import { createFakeStorage } from '../support/airspace'
+import { signIn } from '../support/session'
+import { createTestStore } from '../support/user'
 
-describe('connectAccount', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    useTrackerUser().value = null
+async function fillStore() {
+  await commitChanges(toChanges(createTestStore()))
+}
+
+function getValues() {
+  return useStoreValues().value
+}
+
+async function getPending() {
+  return getDb().outbox.count()
+}
+
+describe('syncNow', () => {
+  it('uploads the data of this device to the private space', async () => {
+    const { storage } = await signIn()
+    await fillStore()
+    await syncNow()
+
+    expect([...storage.vault.session.keys()]).toEqual(['session-a', 'session-b'])
+    expect(storage.public.project.size).toBe(0)
+    expect(await getPending()).toBe(0)
+    expect(useSync().status.value).toBe('saved')
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-    _setAirspace(null)
+  it('downloads the data of another device', async () => {
+    const vault = createFakeStorage()
+    vault.preferences.set('self', { storageId: 'x', updatedAt: '2026-01-01T00:00:00.000Z', username: 'Remote' })
+    vault.project.set('project-r', createTestStore().project['project-a']!)
+    await signIn({ vault })
+    await syncNow()
+
+    expect(Object.keys(getValues().project)).toEqual(['project-r'])
+    expect(useTrackerUser().value.username).toBe('Remote')
   })
 
-  it('loads the remote data into the app', async () => {
-    const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
-    const identity = useSignedIn('did:plc:load')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
+  it('keeps changes on the device while offline and sends them later', async () => {
+    const { storage } = await signIn()
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await fillStore()
+    await syncNow()
 
-    await connectAccount(identity)
+    expect(storage.vault.project.size).toBe(0)
+    expect(await getPending()).toBeGreaterThan(0)
+    await reloadStore()
+    expect(Object.keys(getValues().project)).toEqual(['project-a'])
 
-    expect(useTrackerUser().value?.username).toBe('remote-name')
-    expect(useTrackerUser().value?.projects.map((project) => project.name)).toEqual(['Alpha'])
+    vi.restoreAllMocks()
+    window.dispatchEvent(new Event('online'))
+    await syncNow()
+    expect(storage.vault.project.size).toBe(1)
   })
 
-  it('keeps the remote settings when the first load fails', async () => {
-    vi.useFakeTimers()
-    const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
-    const identity = useSignedIn('did:plc:retry')
-    _setAirspace(createFakeAirspace(remote, { failingLoads: 1 }) as unknown as TrackerAirspace)
+  it('retries after a failure without losing anything', async () => {
+    const airspace = await signIn()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await fillStore()
+    airspace.vault.batch.mockRejectedValueOnce(new Error('The network is unreachable.'))
+    await syncNow()
+    expect(useSync().status.value).toBe('failed')
+    expect(await getPending()).toBeGreaterThan(0)
 
-    await connectAccount(identity)
-    expect(useSyncState().status.value).toBe('failed')
-
-    await vi.advanceTimersByTimeAsync(5000)
-
-    expect(remote.settings.self?.username).toBe('remote-name')
-    expect(useTrackerUser().value?.username).toBe('remote-name')
-    expect(useTrackerUser().value?.projects.map((project) => project.name)).toEqual(['Alpha'])
+    await syncNow()
+    expect(useSync().status.value).toBe('saved')
+    expect(airspace.storage.vault.project.size).toBe(1)
   })
 
-  it('keeps changes made while the remote data is loading', async () => {
-    const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
-    const identity = useSignedIn('did:plc:race')
-    let releaseLoad!: () => void
-    const loadGate = new Promise<void>((resolve) => (releaseLoad = resolve))
-    writeLocalJson(getAccountDataKey(identity.did), {
-      synced: remote,
-      user: { ...createTestUser(), id: identity.did, username: 'remote-name' },
+  it('sends an edit made while the previous version was on its way', async () => {
+    const airspace = await signIn()
+    await fillStore()
+    const batch = airspace.vault.batch.getMockImplementation()!
+    airspace.vault.batch.mockImplementationOnce(async (build) => {
+      await updateTask({ ...useTrackerUser().value.projects[0]!.tasks[0]!, name: 'Edited meanwhile' })
+      await batch(build)
     })
-    showCachedAccount(identity.did)
-    _setAirspace(createFakeAirspace(remote, { loadGate }) as unknown as TrackerAirspace)
+    await syncNow()
+    await syncNow()
 
-    const connecting = connectAccount(identity)
-    await Promise.resolve()
-    updateUser((draft) => {
-      draft.projects.push({ ...createProject(), id: 'project-new', name: 'Added while loading' })
-    })
-    releaseLoad()
-    await connecting
+    expect(airspace.storage.vault.task.get('task-a')).toMatchObject({ name: 'Edited meanwhile' })
+  })
 
-    expect(useTrackerUser().value?.projects.map((project) => project.name)).toContain('Added while loading')
-    expect(remote.project['project-new']).toMatchObject({ name: 'Added while loading' })
+  it('stores nothing in the account without private storage or an opt-in', async () => {
+    const { storage } = await signIn({ supported: false })
+    await fillStore()
+    await syncNow()
+
+    expect(useSync().status.value).toBe('device')
+    expect(storage.public.project.size).toBe(0)
+    expect(storage.vault.project.size).toBe(0)
   })
 })
 
-describe('switching where an account stores its data', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    _setAirspace(null)
+describe('public storage', () => {
+  it('writes public records after the opt-in and deletes them again', async () => {
+    const { storage } = await signIn({ supported: false })
+    await fillStore()
+    await enablePublicStorage()
+    expect(storage.public.session.size).toBe(2)
+    expect(readPublicOptIn('did:plc:me')).toBe(true)
+
+    await disablePublicStorage()
+    expect(Object.values(storage.public).every((records) => records.size === 0)).toBe(true)
+    expect(readPublicOptIn('did:plc:me')).toBe(false)
+    expect(Object.keys(getValues().project)).toEqual(['project-a'])
   })
 
-  it('uploads the local data again when the private space is empty', async () => {
-    const remote = createEmptyRecordSet()
-    const identity = useCachedAccount('did:plc:empty')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
+  it('moves to the private space once the PDS supports it', async () => {
+    const { storage } = await signIn({ supported: false })
+    await fillStore()
+    await enablePublicStorage()
+    useSpacesSupport().supported.value = true
+    await syncNow()
 
-    await connectAccount(identity)
-
-    expect(getShownProjects()).toEqual(['Alpha'])
-    expect(readStoredProjects(identity.did)).toEqual(['Alpha'])
-    expect(remote).toEqual(syncedRecordsOf(identity.did))
-    expect(Object.keys(remote.session)).toEqual(['session-a', 'session-b'])
-  })
-
-  it('keeps the local data when another device already set up the new space', async () => {
-    const remote = createEmptyRecordSet()
-    remote.settings.self = userToRecordSet(createTestUser()).settings.self!
-    remote.visit['visit-other'] = { time: '2026-02-01T00:00:00.000Z' }
-    const identity = useCachedAccount('did:plc:second')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-
-    await connectAccount(identity)
-
-    expect(getShownProjects()).toEqual(['Alpha'])
-    expect(Object.keys(remote.project)).toEqual(['project-a'])
-    expect(Object.keys(remote.visit)).toContain('visit-other')
-  })
-
-  it('keeps public data that an outdated private space does not have', async () => {
-    const remote = userToRecordSet(createTestUser())
-    remote.project = {}
-    remote.task = {}
-    remote.session = {}
-    const identity = useCachedAccount('did:plc:outdated', { syncedTarget: 'public' })
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-
-    await connectAccount(identity)
-
-    expect(getShownProjects()).toEqual(['Alpha'])
-    expect(Object.keys(remote.project)).toEqual(['project-a'])
-  })
-
-  it('still removes projects that another device deleted', async () => {
-    const remote = userToRecordSet(createTestUser())
-    remote.project = {}
-    remote.task = {}
-    remote.session = {}
-    const identity = useCachedAccount('did:plc:deleted', { syncedTarget: 'vault' })
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-
-    await connectAccount(identity)
-
-    expect(getShownProjects()).toEqual([])
-    expect(remote.project).toEqual({})
+    expect(storage.vault.session.size).toBe(2)
+    expect(storage.public.session.size).toBe(0)
   })
 })
 
-describe('flushChanges', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    _setAirspace(null)
+describe('guest data', () => {
+  it('moves into an empty account', async () => {
+    await openProfile('guest')
+    await fillStore()
+    await signIn()
+    await syncNow()
+    await offerGuestData()
+
+    expect(Object.keys(getValues().project)).toEqual(['project-a'])
+    await openProfile('guest')
+    expect(Object.keys(getValues().project)).toEqual([])
   })
 
-  it('creates, updates and deletes records', async () => {
-    const remote = userToRecordSet(createTestUser())
-    const identity = useCachedAccount('did:plc:write')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-    await connectAccount(identity)
+  it('is offered when the account already has projects', async () => {
+    await openProfile('guest')
+    await fillStore()
+    await signIn()
+    await addProject({ ...createProject(), id: 'project-mine', name: 'Mine' })
+    await offerGuestData()
+    expect(useGuestData().value).toBe(1)
 
-    updateUser((draft) => {
-      draft.projects[0]!.name = 'Renamed'
-      draft.projects[0]!.tasks.pop()
-      draft.projects.push({ ...createProject(), id: 'project-new', name: 'New' })
-    })
-    await flushChanges()
-
-    expect(useSyncState().status.value).toBe('idle')
-    expect(remote.project['project-a']).toMatchObject({ name: 'Renamed' })
-    expect(remote.project['project-new']).toMatchObject({ name: 'New' })
-    expect(Object.keys(remote.task)).toEqual(['task-a'])
-  })
-
-  it('stores the data as public records after the opt-in', async () => {
-    const remote = createEmptyRecordSet()
-    const identity = useCachedAccount('did:plc:public')
-    _setAirspace(createFakeAirspace(remote, { supportsSpaces: false }) as unknown as TrackerAirspace)
-    await connectAccount(identity)
-    expect(useSyncState().target.value).toBe('device')
-    expect(remote).toEqual(createEmptyRecordSet())
-
-    await enablePublicStorage(identity.did)
-
-    expect(useSyncState().status.value).toBe('idle')
-    expect(Object.keys(remote.project)).toEqual(['project-a'])
-    expect(remote.settings.self).toMatchObject({ username: 'tester' })
-  })
-
-  it('recovers when another device created the same record first', async () => {
-    vi.useFakeTimers()
-    const remote = userToRecordSet(createTestUser())
-    const identity = useCachedAccount('did:plc:conflict')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-    await connectAccount(identity)
-
-    remote.project['project-new'] = { name: 'Remote', position: 1, priority: 'low', status: 'planned' }
-    updateUser((draft) => {
-      draft.projects.push({ ...createProject(), id: 'project-new', name: 'Local' })
-    })
-    await vi.waitFor(() => expect(useSyncState().status.value).toBe('failed'))
-
-    await vi.advanceTimersByTimeAsync(5000)
-
-    expect(useSyncState().status.value).toBe('idle')
-    expect(remote.project['project-new']).toMatchObject({ name: 'Local' })
+    await adoptGuestData()
+    expect(Object.keys(getValues().project).toSorted()).toEqual(['project-a', 'project-mine'])
+    expect(useGuestData().value).toBe(0)
   })
 })
 
-describe('refreshFromRemote', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-    _setAirspace(null)
-  })
+describe('useDeleteAllData', () => {
+  it('deletes the private space, public records and the device copy', async () => {
+    const { storage, vault } = await signIn()
+    await fillStore()
+    await syncNow()
+    await useDeleteAllData().deleteAll()
 
-  it('picks up changes made on another device', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    localStorage.clear()
-    useTrackerUser().value = null
-    const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
-    const identity = useSignedIn('did:plc:refresh')
-    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
-    await connectAccount(identity)
-
-    remote.project['project-other'] = { name: 'From another device', position: 5, priority: 'low', status: 'planned' }
-    vi.advanceTimersByTime(2 * 60 * 1000)
-    await refreshFromRemote(identity)
-
-    expect(useTrackerUser().value?.projects.map((project) => project.name)).toContain('From another device')
-    expect(useTrackerUser().value?.projects.map((project) => project.name)).toContain('Alpha')
+    expect(vault.manage.delete).toHaveBeenCalled()
+    expect(storage.vault.project.size).toBe(0)
+    expect(Object.keys((await withDb('did:plc:me', readValues)).project)).toEqual([])
   })
 })
-
-describe('adoptAccountCacheFromOtherTab', () => {
-  it('shows the data another tab stored', () => {
-    const identity = useSignedIn('did:plc:tabs')
-    writeLocalJson(getAccountDataKey(identity.did), {
-      synced: createEmptyRecordSet(),
-      user: { ...createTestUser(), id: identity.did, username: 'other-tab' },
-    })
-
-    adoptAccountCacheFromOtherTab(identity.did)
-
-    expect(useTrackerUser().value?.username).toBe('other-tab')
-  })
-})
-
-function useSignedIn(did: string): AuthUser {
-  const identity = { did, handle: 'tester.test' }
-  useAuthUser().value = identity
-  return identity
-}
-
-function useCachedAccount(did: string, cache: { syncedTarget?: SyncTarget } = {}): AuthUser {
-  localStorage.clear()
-  useTrackerUser().value = null
-  const user = { ...createTestUser(), id: did }
-  writeLocalJson(getAccountDataKey(did), { ...cache, synced: userToRecordSet(user), user })
-  showCachedAccount(did)
-  return useSignedIn(did)
-}
-
-function getShownProjects() {
-  return useTrackerUser().value?.projects.map((project) => project.name)
-}
-
-function readStoredCache(did: string) {
-  return readLocalJson(getAccountDataKey(did)) as { synced: RecordSet; user: User }
-}
-
-function readStoredProjects(did: string) {
-  return readStoredCache(did).user.projects.map((project) => project.name)
-}
-
-function syncedRecordsOf(did: string) {
-  return readStoredCache(did).synced
-}
-
-function createFakeAirspace(remote: RecordSet, options: FakeAirspaceOptions = {}) {
-  let failingLoads = options.failingLoads ?? 0
-
-  function createCollection(name: Exclude<RecordCollection, 'settings'>) {
-    return {
-      list: async () => {
-        await options.loadGate
-        if (name === 'project' && failingLoads > 0) {
-          failingLoads--
-          throw new Error('The network is unreachable.')
-        }
-        return Object.entries(remote[name]).map(([rkey, value]) => ({ rkey, value: { ...value } }))
-      },
-    }
-  }
-
-  const settings = {
-    get: async () => (remote.settings.self ? { value: { ...remote.settings.self } } : null),
-    put: async (value: RecordValue) => {
-      remote.settings.self = value
-    },
-  }
-
-  function assertExists(collection: RecordCollection, rkey: string) {
-    if (!(rkey in remote[collection])) throw new Error(`Could not find a record with key: ${collection}/${rkey}`)
-  }
-
-  function createBuilder(writes: (() => void)[]) {
-    return new Proxy(
-      {},
-      {
-        get: (_, collection: RecordCollection) => ({
-          create: (value: RecordValue, { rkey }: { rkey: string }) =>
-            writes.push(() => {
-              if (rkey in remote[collection]) throw new Error(`Record already exists: ${collection}/${rkey}`)
-              remote[collection][rkey] = value
-            }),
-          delete: (rkey = SETTINGS_RKEY) =>
-            writes.push(() => {
-              assertExists(collection, rkey)
-              delete remote[collection][rkey]
-            }),
-          put: (...args: [string, RecordValue] | [RecordValue]) =>
-            writes.push(() => {
-              const [rkey, value] = args.length === 2 ? args : [SETTINGS_RKEY, args[0]]
-              assertExists(collection, rkey)
-              remote[collection][rkey] = value
-            }),
-        }),
-      },
-    )
-  }
-
-  async function batch(build: (value: unknown) => void) {
-    const writes: (() => void)[] = []
-    build(createBuilder(writes))
-    const before = cloneRecordSet(remote)
-    try {
-      for (const write of writes) write()
-    } catch (error) {
-      Object.assign(remote, before)
-      throw error
-    }
-  }
-
-  const collections = {
-    project: createCollection('project'),
-    session: createCollection('session'),
-    settings,
-    task: createCollection('task'),
-    visit: createCollection('visit'),
-  }
-
-  return {
-    ...collections,
-    batch,
-    blobs: { upload: async () => ({ blob: {} }), url: async () => null },
-    identity: async () => ({ did: 'did:plc:fake', handle: 'tester.test', service: 'https://pds.test' }),
-    vault: {
-      ...collections,
-      batch,
-      blobs: { url: async () => null },
-      manage: { ensure: async () => ({}) },
-      supported: async () => options.supportsSpaces ?? true,
-    },
-  }
-}
-
-interface FakeAirspaceOptions {
-  failingLoads?: number
-  loadGate?: Promise<void>
-  supportsSpaces?: boolean
-}

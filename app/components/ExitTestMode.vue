@@ -9,10 +9,6 @@ function createRandomBars(): BarDatum[] {
     value: Math.floor(Math.random() * 400) + 100,
   }))
 }
-
-function exitTestMode() {
-  void clearAllData('Successfully exited test mode.')
-}
 </script>
 
 <template>

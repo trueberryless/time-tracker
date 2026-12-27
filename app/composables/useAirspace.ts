@@ -108,7 +108,7 @@ export async function requestVaultAccess(): Promise<void> {
 
 export async function signOut(options: SignOutOptions = {}): Promise<void> {
   const user = useAuthUser()
-  if (options.removeDeviceData && user.value) removeLocalItem(getAccountDataKey(user.value.did))
+  if (options.removeDeviceData && user.value) await deleteDb(user.value.did)
   try {
     if (_oauth && user.value) await _oauth.revoke(user.value.did)
   } catch (error) {

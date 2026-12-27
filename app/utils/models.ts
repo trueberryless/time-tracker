@@ -16,14 +16,9 @@ import {
 } from '@lucide/vue'
 import type { Component } from 'vue'
 
-import type {
-  EXPORT_REMINDERS,
-  FLOWS,
-  PRIORITIES,
-  PROJECT_STATUSES,
-  TASK_STATUSES,
-  THEMES,
-} from '~~/shared/atproto/lexicons'
+import type { AutomationKey } from '~/utils/records'
+import type { Project, Session, Task } from '~/utils/user'
+import type { EXPORT_REMINDERS, FLOWS, PRIORITIES, PROJECT_STATUSES, TASK_STATUSES } from '~~/shared/atproto/lexicons'
 
 export const projectStatuses: Option<ProjectStatus>[] = [
   { icon: Circle, label: 'Planned', value: 'planned' },
@@ -131,33 +126,15 @@ export const automationSettings: AutomationSetting[] = [
   },
 ]
 
-export const AUTOMATION_KEYS = [
-  'archiveStopSessions',
-  'archiveProjectStatusRetirement',
-  'archiveTaskStatusRetirement',
-  'projectStatusKickoff',
-  'projectStatusRetirement',
-  'taskStatusKickoff',
-  'taskStatusRetirement',
-] as const
-
 export function findOption<T extends string>(options: Option<T>[], value: string | undefined): Option<T> | undefined {
   return options.find((option) => option.value === value)
-}
-
-export const DATA_VERSION: Version = {
-  major: 0,
-  minor: 3,
-  patch: 0,
 }
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 export type TaskStatus = (typeof TASK_STATUSES)[number]
 export type Priority = (typeof PRIORITIES)[number]
 export type Flow = (typeof FLOWS)[number]
-export type Theme = (typeof THEMES)[number]
 export type ExportReminder = (typeof EXPORT_REMINDERS)[number]
-export type AutomationKey = (typeof AUTOMATION_KEYS)[number]
 
 export interface Option<T extends string = string> {
   icon: Component
@@ -172,64 +149,6 @@ export interface AutomationSetting {
   label: string
   toastActivate: string
   toastDeactivate: string
-}
-
-export interface Version {
-  major: number
-  minor: number
-  patch: number
-}
-
-export interface Visit {
-  id: string
-  time: Date
-}
-
-export interface Session {
-  description?: string
-  end: Date | null
-  flow: Flow
-  id: string
-  start: Date
-}
-
-export interface Task {
-  description?: string
-  id: string
-  name: string
-  priority: Priority
-  sessions: Session[]
-  status: TaskStatus
-}
-
-export interface Project {
-  archivedAt?: Date | null
-  createdAt?: Date
-  description?: string
-  id: string
-  lastUpdatedAt?: Date
-  name: string
-  priority: Priority
-  status: ProjectStatus
-  tasks: Task[]
-}
-
-export interface Settings {
-  automation: Record<AutomationKey, boolean>
-  exportReminder: ExportReminder
-  lastExported: Date
-  theme: Theme
-}
-
-export interface User {
-  id: string
-  isCurrentlyInTestMode: boolean
-  profilePicture?: string | null
-  projects: Project[]
-  settings: Settings
-  username: string
-  version: Version
-  visits: Visit[]
 }
 
 export interface ExtendedProject extends Project {

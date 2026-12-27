@@ -22,7 +22,7 @@ describe('the airspace plugin', () => {
   it('loads the guest data without an account', async () => {
     runPlugin()
 
-    await vi.waitFor(() => expect(useTrackerLoaded().value).toBe(true))
+    await vi.waitFor(() => expect(useStoreReady().value).toBe(true))
     expect(useAuthUser().value).toBeNull()
   })
 

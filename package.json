@@ -49,6 +49,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
+    "dexie": "^4.4.6",
     "nitro": "3.0.261211-rc",
     "nuxt": "5.0.0-alpha.0",
     "reka-ui": "^2.10.5",
@@ -56,8 +57,7 @@
     "vaul-vue": "^0.4.1",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1",
-    "vue-sonner": "^2.0.9",
-    "zod": "^4.6.5"
+    "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
@@ -67,6 +67,7 @@
     "@types/node": "^26.6.2",
     "@vitest/coverage-v8": "^5.0.2",
     "@vue/test-utils": "^2.5.1",
+    "fake-indexeddb": "^6.2.5",
     "h3-next": "npm:h3@2.0.1-rc.31",
     "happy-dom": "^20.14.5",
     "knip": "^6.37.0",

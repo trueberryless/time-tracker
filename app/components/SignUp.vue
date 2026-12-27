@@ -9,10 +9,12 @@ const signingIn = ref(false)
 const signInError = ref<string | null>(null)
 const online = useOnline()
 
+const { save } = usePreferences()
+const { importJson } = useBackup()
+
 function createAccount() {
-  usernameError.value = validateUsername(username.value)
-  if (usernameError.value) return
-  signUpLocally(username.value)
+  usernameError.value = username.value.trim().length < 2 ? 'Username must be at least 2 characters.' : null
+  if (!usernameError.value) void save({ username: username.value.trim() })
 }
 
 function selectFile(event: Event) {
@@ -20,7 +22,7 @@ function selectFile(event: Event) {
 }
 
 async function importSelectedFile() {
-  if (file.value) await importUserFile(file.value)
+  if (file.value) await importJson(file.value, 'merge')
 }
 
 async function signIn() {

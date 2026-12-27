@@ -30,13 +30,11 @@ export default defineNuxtPlugin(() => {
 
   if (remembered) {
     authUser.value = remembered
-    showCachedAccount(remembered.did)
+    void openAccount(remembered.did).then(() => recordVisit())
   }
 
   watch(online, (isOnline) => {
-    if (!isOnline) return
-    if (connected.value) void flushChanges()
-    else void reconnect()
+    if (isOnline) void reconnect()
   })
 
   connecting = connect().finally(() => {
@@ -70,7 +68,6 @@ export default defineNuxtPlugin(() => {
     } catch (error) {
       console.error('[time-tracker] Failed to create the OAuth client.', error)
       if (authUser.value) scheduleReconnect()
-      else loadGuestUser()
       return
     }
 
@@ -89,7 +86,6 @@ export default defineNuxtPlugin(() => {
 
   async function startSession(result: { did: string; session: OAuthSession; state: string | null }) {
     _setAirspace(createAirspace({ collections, identity: result.did, session: result.session, spaces }))
-    setOAuthSession(result.session)
     const handle = authUser.value?.did === result.did ? authUser.value.handle : null
     authUser.value = { did: result.did, handle }
     rememberIdentity(authUser.value)
@@ -104,13 +100,15 @@ export default defineNuxtPlugin(() => {
     if (result.state && isLocalPath(redirect ?? undefined)) void router.replace(redirect!)
 
     if (!(await verifySession(result.session))) return
+    await openAccount(result.did)
     connected.value = true
+    await syncNow()
+    await offerGuestData()
     const identity = await useAirspace()
       ?.identity()
       .catch(() => null)
     authUser.value = { did: result.did, handle: identity?.handle ?? handle }
     rememberIdentity(authUser.value)
-    await connectAccount(authUser.value)
   }
 
   async function verifySession(session: OAuthSession): Promise<boolean> {
@@ -152,19 +150,21 @@ export default defineNuxtPlugin(() => {
     }
     console.error('[time-tracker] Failed to restore the session.', error)
     if (authUser.value) scheduleReconnect()
-    else loadGuestUser()
+  }
+
+  async function openAccount(did: string) {
+    usePublicStorage().value = readPublicOptIn(did)
+    await openProfile(did)
   }
 
   function endSession() {
     const hadUser = Boolean(authUser.value)
     _setAirspace(null)
-    setOAuthSession(null)
     vaultAccess.value = 'unknown'
     connected.value = false
     authUser.value = null
     rememberIdentity(null)
-    useTrackerUser().value = null
-    loadGuestUser()
+    if (hadUser) void openProfile(GUEST_PROFILE)
     if (hadUser) toast('Your session expired. Sign in again to keep saving to your account.')
   }
 })

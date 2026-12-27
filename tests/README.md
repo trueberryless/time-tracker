@@ -45,7 +45,10 @@ Vue components and pages are not in the number. They are covered by the end-to-e
 
 ## Helpers
 
-- `tests/support/user.ts`: `createTestUser()` returns a user with one project, two tasks, two sessions and a visit.
+- `tests/support/session.ts`: `signIn()` puts a fake signed-in ATproto client into the app and opens the database of the account.
+- `tests/support/airspace.ts`: in-memory public and private storage that rejects the same writes a PDS does.
+- `tests/support/reset.ts`: import it to start every test with empty databases.
+- `tests/support/user.ts`: `createTestStore()` returns one project with two tasks, two sessions and a visit, `createTestUser()` the same as the app shows it.
 - `tests/e2e/fixtures.ts`: the `test` every spec imports, which blocks the network.
 
 ## Adding a test

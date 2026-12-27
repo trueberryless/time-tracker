@@ -4,83 +4,85 @@ export const PROJECT_STATUSES = ['planned', 'in progress', 'in review', 'complet
 export const TASK_STATUSES = ['backlog', 'todo', 'in progress', 'done', 'canceled'] as const
 export const PRIORITIES = ['low', 'medium', 'high'] as const
 export const FLOWS = ['smooth', 'good', 'neutral', 'disrupted'] as const
-export const THEMES = [
-  'default',
-  'palette',
-  'amethyst',
-  'sapphire',
-  'emerald',
-  'ruby',
-  'coral',
-  'amber',
-  'daylight',
-  'midnight',
-] as const
 export const EXPORT_REMINDERS = ['daily', 'weekly', 'monthly'] as const
+export const MAX_NAME_LENGTH = 500
+export const MAX_DESCRIPTION_LENGTH = 10_000
+export const MAX_USERNAME_LENGTH = 200
+export const MAX_PICTURE_LENGTH = 100_000
 
 export const lexicons = defineLexicons('space.time-tracker', {
   project: record(
     {
-      name: field.text({ max: 500 }),
-      description: field.text({ max: 10_000 }).optional(),
+      name: field.text({ max: MAX_NAME_LENGTH }),
+      description: field.text({ max: MAX_DESCRIPTION_LENGTH }).optional(),
       status: field.enum(PROJECT_STATUSES),
       priority: field.enum(PRIORITIES),
-      createdAt: field.datetime().optional(),
-      lastUpdatedAt: field.datetime().optional(),
+      order: field.number().optional().describe('Position among the projects, lowest first.'),
       archivedAt: field.datetime().optional().describe('When the project was archived; absent while it is active.'),
-      position: field.number().optional().describe('Order of the project in the list; absent means the end.'),
+      createdAt: field.datetime(),
+      updatedAt: field.datetime().optional(),
     },
-    { key: 'any', description: 'A project that groups tasks. The record key is the project identifier.' },
+    { key: 'any', description: 'A project that groups tasks.' },
   ),
 
   task: record(
     {
-      project: field.text({ max: 512 }).describe('Record key of the owning project.'),
-      name: field.text({ max: 500 }),
-      description: field.text({ max: 10_000 }).optional(),
+      project: field.text({ max: 512 }).describe('Record key (rkey) of the project this task belongs to.'),
+      name: field.text({ max: MAX_NAME_LENGTH }),
+      description: field.text({ max: MAX_DESCRIPTION_LENGTH }).optional(),
       status: field.enum(TASK_STATUSES),
       priority: field.enum(PRIORITIES),
-      position: field.number().optional().describe('Order of the task within its project; absent means the end.'),
+      order: field.number().optional().describe('Position within its project, lowest first.'),
+      createdAt: field.datetime(),
+      updatedAt: field.datetime().optional(),
     },
-    { key: 'any', description: 'A task belonging to a project. The record key is the task identifier.' },
+    { key: 'any', description: 'A task of a project.' },
   ),
 
   session: record(
     {
-      task: field.text({ max: 512 }).describe('Record key of the owning task.'),
-      description: field.text({ max: 10_000 }).optional(),
-      flow: field.enum(FLOWS),
+      task: field.text({ max: 512 }).describe('Record key (rkey) of the task this session belongs to.'),
+      description: field.text({ max: MAX_DESCRIPTION_LENGTH }).optional(),
+      flow: field.enum(FLOWS).describe('How well the work went.'),
       start: field.datetime(),
-      end: field.datetime().optional().describe('When the session ended; absent while it is still running.'),
-      position: field.number().optional().describe('Order of the session within its task; absent means the end.'),
+      end: field.datetime().optional().describe('When the session ended; absent while the timer is running.'),
+      createdAt: field.datetime(),
+      updatedAt: field.datetime().optional(),
     },
-    { key: 'any', description: 'A tracked work session on a task. The record key is the session identifier.' },
+    { key: 'any', description: 'A stretch of time spent on a task.' },
   ),
 
   visit: {
     key: 'any',
-    description: 'One visit of the app, shown in the visits chart. The record key is the visit identifier.',
+    description: 'One visit of the app, shown in the visits chart.',
     time: field.datetime(),
   },
 
-  settings: {
+  preferences: {
     key: 'self',
-    description: 'Display name, appearance and automation preferences.',
-    username: field.text({ max: 200 }),
-    profilePicture: field.image({ max: 1_000_000 }).optional(),
-    theme: field.enum(THEMES),
-    exportReminder: field.enum(EXPORT_REMINDERS),
-    lastExported: field.datetime(),
-    archiveStopSessions: field.boolean(),
-    archiveProjectStatusRetirement: field.boolean(),
-    archiveTaskStatusRetirement: field.boolean(),
-    projectStatusKickoff: field.boolean(),
-    projectStatusRetirement: field.boolean(),
-    taskStatusKickoff: field.boolean(),
-    taskStatusRetirement: field.boolean(),
+    description: 'Settings of the account that follow it to every device.',
+    username: field.text({ max: MAX_USERNAME_LENGTH }).optional().describe('Name shown in the app.'),
+    picture: field.text({ max: MAX_PICTURE_LENGTH }).optional().describe('Profile picture as a small data URL.'),
+    accent: field.text({ max: 9 }).optional().describe('Hex accent color, e.g. #3b82f6.'),
+    locale: field.text({ max: 16 }).optional().describe('Language of the interface, e.g. de.'),
+    recordVisits: field.boolean().optional().describe('Whether visits are recorded for the visits chart.'),
+    exportReminder: field.enum(EXPORT_REMINDERS).optional().describe('How often to be reminded of an export.'),
+    lastExportedAt: field.datetime().optional(),
+    archiveStopSessions: field.boolean().optional(),
+    archiveProjectStatusRetirement: field.boolean().optional(),
+    archiveTaskStatusRetirement: field.boolean().optional(),
+    projectStatusKickoff: field.boolean().optional(),
+    projectStatusRetirement: field.boolean().optional(),
+    taskStatusKickoff: field.boolean().optional(),
+    taskStatusRetirement: field.boolean().optional(),
+    storageId: field
+      .text({ max: 64 })
+      .optional()
+      .describe('Random identifier of this storage; changes when the data is deleted and set up again.'),
+    updatedAt: field.datetime(),
   },
 
-  vault: space(['project', 'task', 'session', 'visit', 'settings'], {
+  vault: space(['project', 'task', 'session', 'visit', 'preferences'], {
     key: 'self',
     title: 'Time Tracker',
     description: 'Private projects, tasks, sessions, visits and settings.',

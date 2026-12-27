@@ -3,7 +3,7 @@ import { AtSign } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 const authUser = useAuthUser()
-const { lastError, spaceAccess, status, target } = useSyncState()
+const { status, target } = useSync()
 const vaultAccess = useVaultAccess()
 const handle = ref('')
 const signingIn = ref(false)
@@ -14,7 +14,7 @@ const online = useOnline()
 const storageDescription = computed(() => {
   if (target.value === 'vault') return 'Your data is stored in a private space in your ATproto repository.'
   if (target.value === 'public') return 'Your data is stored as public records in your ATproto repository.'
-  if (target.value === 'device' && spaceAccess.value === 'denied') {
+  if (target.value === 'device' && vaultAccess.value === 'missing') {
     return 'Your account did not grant access to the private space, so your data stays on this device for now.'
   }
   if (target.value === 'device') {
@@ -24,7 +24,7 @@ const storageDescription = computed(() => {
 })
 
 const canRemoveDeviceData = computed(
-  () => (target.value === 'vault' || target.value === 'public') && status.value === 'idle',
+  () => (target.value === 'vault' || target.value === 'public') && status.value === 'saved',
 )
 
 const statusDescription = computed(() => {
@@ -54,7 +54,7 @@ async function storePublicly() {
   if (!authUser.value) return
   switchingStorage.value = true
   try {
-    await enablePublicStorage(authUser.value.did)
+    await enablePublicStorage()
   } finally {
     switchingStorage.value = false
   }
@@ -64,7 +64,7 @@ async function stopStoringPublicly() {
   if (!authUser.value) return
   switchingStorage.value = true
   try {
-    await disablePublicStorage(authUser.value.did)
+    await disablePublicStorage()
     toast('Your public records were deleted. Your data stays on this device now.')
   } catch {
     toast('Your public records could not be deleted. Please try again.')
@@ -84,9 +84,6 @@ async function stopStoringPublicly() {
       <p>{{ storageDescription }}</p>
       <p v-if="statusDescription" role="status" :class="status === 'failed' && 'text-destructive-text font-medium'">
         {{ statusDescription }}
-      </p>
-      <p v-if="status === 'failed' && lastError" class="text-muted-foreground font-mono text-xs break-words">
-        {{ lastError }}
       </p>
       <p v-if="target === 'device'" class="text-muted-foreground">
         You can store your data as public records instead. Anyone can read public records, including your projects,

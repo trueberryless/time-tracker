@@ -20,12 +20,6 @@ const CSV_HEADERS = [
 
 const CSV_SPECIAL_CHARACTERS_RE = /[",\n\r]/
 
-export const JSON_EXPORT_FILENAME = 'timeTrackerData.json'
-
-export function serializeUser(user: User): string {
-  return JSON.stringify(user, null, 2)
-}
-
 export function convertToCsv(user: User, dateRange: DateRange): string {
   const rows: string[][] = []
 

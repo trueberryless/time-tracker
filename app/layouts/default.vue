@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { loaded, user } = useTracker()
+const { isAccount, isTestMode, loaded, user } = useTracker()
+const isNew = computed(() => !isAccount.value && !user.value?.username && user.value?.projects.length === 0)
 const hydrated = useHydrated()
 const main = useTemplateRef<HTMLElement>('main')
 
@@ -14,13 +15,13 @@ function skipToContent(event: MouseEvent) {
   <div v-if="!hydrated || !loaded" class="bg-muted/40 min-h-screen" aria-busy="true">
     <span class="sr-only" role="status">Loading Time Tracker…</span>
   </div>
-  <SignUp v-else-if="!user" />
+  <SignUp v-else-if="!user || isNew" />
   <div v-else>
     <a href="#main-content" class="skip-link" @click="skipToContent">Skip to content</a>
     <TheNavbar />
     <main id="main-content" ref="main" tabindex="-1" class="focus:outline-hidden">
       <slot />
     </main>
-    <ExitTestMode v-if="user.isCurrentlyInTestMode" />
+    <ExitTestMode v-if="isTestMode" />
   </div>
 </template>
