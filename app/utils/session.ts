@@ -4,7 +4,7 @@ export function createSession(now = Date.now()): Session {
   return {
     end: new Date(now),
     flow: 'good',
-    id: crypto.randomUUID(),
+    id: nextTid(),
     start: new Date(now - 3 * 60 * 60 * 1000),
   }
 }
@@ -25,6 +25,16 @@ export function findSessionContext(user: User, sessionId: string): SessionContex
   for (const project of user.projects) {
     for (const task of project.tasks) {
       const session = task.sessions.find((s) => s.id === sessionId)
+      if (session) return { project, session, task }
+    }
+  }
+  return undefined
+}
+
+export function findRunningSession(user: User): SessionContext | undefined {
+  for (const project of user.projects) {
+    for (const task of project.tasks) {
+      const session = task.sessions.find((candidate) => !candidate.end)
       if (session) return { project, session, task }
     }
   }

@@ -23,9 +23,9 @@ watch(
   { immediate: true },
 )
 
-function saveSession() {
+function save() {
   if (!session.value) return
-  updateSession(session.value)
+  void saveSession(session.value)
   navigateTo(`/sessions/${session.value.id}`)
 }
 
@@ -43,7 +43,7 @@ function removeSession() {
     the top right of the project view!
   </ArchivedAlert>
   <PageContainer v-else>
-    <form class="contents" @submit.prevent="saveSession">
+    <form class="contents" @submit.prevent="save">
       <div class="flex min-h-9 items-center gap-4 overflow-hidden">
         <Button as-child variant="outline" size="icon" class="text-muted-foreground h-7 w-7 shrink-0">
           <NuxtLink :to="`/sessions/${session.id}`">

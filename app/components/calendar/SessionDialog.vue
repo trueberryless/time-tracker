@@ -59,7 +59,7 @@ function save() {
       description: description.value || undefined,
       end,
       flow: flow.value,
-      id: draft?.session?.id ?? crypto.randomUUID(),
+      id: draft?.session?.id ?? nextTid(),
       start,
     },
     taskId.value,

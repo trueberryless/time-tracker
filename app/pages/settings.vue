@@ -11,6 +11,10 @@ useHead({ title: 'Settings · Time Tracker' })
 
 const { isAccount, user } = useTracker()
 const colorMode = useColorMode()
+const { save } = usePreferences()
+const { exportJson, importJson } = useBackup()
+const { deleteAll } = useDeleteAllData()
+const currentTheme = useColorTheme()
 const activeTab = ref<string>('General')
 const username = ref('')
 const usernameError = ref<string | null>(null)
@@ -33,12 +37,13 @@ const lastExportedText = computed(() => {
   if (!user.value) return ''
   if (exportedNow.value) return 'now'
   const lastExported = user.value.settings.lastExported
+  if (!lastExported) return 'never'
   return `${isToday(lastExported) ? 'at' : 'on'} ${formatDateTime(lastExported)}`
 })
 
 const colorTheme = computed({
-  get: () => user.value?.settings.theme ?? 'default',
-  set: (theme: Theme) => setColorTheme(theme),
+  get: () => currentTheme.value,
+  set: (theme: Theme) => applyColorTheme(theme),
 })
 
 onMounted(() => {
@@ -60,8 +65,8 @@ watch(
 watch(activeTab, (tab) => writeSessionValue(ACTIVE_TAB_KEY, tab))
 
 function saveUsername() {
-  usernameError.value = validateUsername(username.value)
-  if (!usernameError.value) setUsername(username.value)
+  usernameError.value = username.value.trim().length < 2 ? 'Username must be at least 2 characters.' : null
+  if (!usernameError.value) void save({ username: username.value.trim() })
 }
 
 async function selectPicture(event: Event) {
@@ -80,7 +85,7 @@ async function savePicture() {
     toast('No picture selected. Please choose a picture.')
     return
   }
-  await setProfilePicture(pictureData.value)
+  await save({ picture: pictureData.value })
 }
 
 function selectImportFile(event: Event) {
@@ -88,11 +93,11 @@ function selectImportFile(event: Event) {
 }
 
 async function importSelectedFile() {
-  if (importFile.value) await importUserFile(importFile.value)
+  if (importFile.value) await importJson(importFile.value, 'merge')
 }
 
 function exportData() {
-  exportNow()
+  void exportJson()
   exportedNow.value = true
 }
 
@@ -170,7 +175,7 @@ const fileInputClass =
           </CardContent>
           <CardFooter class="flex flex-wrap gap-4 border-t px-6 py-4">
             <Button @click="savePicture">Set Profile Picture</Button>
-            <Button variant="destructive" @click="removeProfilePicture">Remove Profile Picture</Button>
+            <Button variant="destructive" @click="save({ picture: undefined })">Remove Profile Picture</Button>
           </CardFooter>
         </Card>
       </TabsContent>
@@ -230,7 +235,7 @@ const fileInputClass =
                     <Switch
                       :id="`automation-${setting.key}`"
                       :model-value="user.settings.automation[setting.key]"
-                      @update:model-value="(checked) => setAutomation(setting.key, checked)"
+                      @update:model-value="(checked) => save({ [setting.key]: checked })"
                     />
                   </TableCell>
                 </TableRow>
@@ -273,7 +278,7 @@ const fileInputClass =
             <Button :disabled="!importFile" @click="importSelectedFile">Import</Button>
           </CardFooter>
         </Card>
-        <form class="space-y-6" @submit.prevent="setExportReminder(exportReminder)">
+        <form class="space-y-6" @submit.prevent="save({ exportReminder })">
           <Card>
             <CardHeader>
               <CardTitle as="h2">Export Notification Frequency</CardTitle>
@@ -339,11 +344,7 @@ const fileInputClass =
             </CardDescription>
           </CardHeader>
           <CardFooter class="border-t px-6 py-4">
-            <ConfirmDialog
-              :show-cancel="false"
-              confirm-label="Confirm"
-              @confirm="clearAllData('All data cleared successfully.')"
-            >
+            <ConfirmDialog :show-cancel="false" confirm-label="Confirm" @confirm="deleteAll">
               <template #trigger>
                 <DialogTrigger as-child>
                   <Button variant="destructive">Delete</Button>

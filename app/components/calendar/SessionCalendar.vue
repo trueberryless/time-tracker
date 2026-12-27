@@ -87,17 +87,17 @@ function changeEvent(event: CalendarEvent, times: EventTimes) {
   const context = user.value ? findSessionContext(user.value, event.id) : undefined
   if (!context || event.isReadOnly) return
 
-  updateSession({ ...context.session, ...times })
+  void saveSession({ ...context.session, ...times })
   announcement.value = `Moved ${event.taskName} to ${formatEventTimes({ ...event, ...times })}.`
 }
 
 function saveDraft(session: Session, targetTaskId: string) {
-  saveSessionToTask(session, targetTaskId)
+  void saveSession(session, targetTaskId)
   toast(draft.value?.session ? 'Session updated.' : 'Session created.')
 }
 
 function removeSession(sessionId: string) {
-  deleteSession(sessionId)
+  void deleteSession(sessionId)
   toast('Session deleted.')
 }
 </script>

@@ -1,193 +1,210 @@
-export const RECORD_COLLECTIONS = ['project', 'task', 'session', 'visit', 'settings'] as const
+import {
+  EXPORT_REMINDERS,
+  FLOWS,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_PICTURE_LENGTH,
+  MAX_USERNAME_LENGTH,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  TASK_STATUSES,
+} from '~~/shared/atproto/lexicons'
 
-export const SETTINGS_RKEY = 'self'
+export const COLLECTIONS = ['project', 'task', 'session', 'visit', 'preferences'] as const
+export const PREFERENCES_RKEY = 'self'
+export const AUTOMATION_KEYS = [
+  'archiveStopSessions',
+  'archiveProjectStatusRetirement',
+  'archiveTaskStatusRetirement',
+  'projectStatusKickoff',
+  'projectStatusRetirement',
+  'taskStatusKickoff',
+  'taskStatusRetirement',
+] as const
 
-export function createEmptyRecordSet(): RecordSet {
-  return { project: {}, session: {}, settings: {}, task: {}, visit: {} }
+const ACCENT_RE = /^#[0-9a-f]{6}$/i
+const LOCALE_RE = /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/
+const PICTURE_RE = /^data:image\/(?:gif|jpeg|png|webp);base64,/
+
+export const NORMALIZERS: { [C in CollectionName]: (raw: unknown) => RecordValues[C] | null } = {
+  preferences: normalizePreferences,
+  project: normalizeProject,
+  session: normalizeSession,
+  task: normalizeTask,
+  visit: normalizeVisit,
 }
 
-export function userToRecordSet(user: User, profilePictureBlob?: unknown): RecordSet {
-  const records = createEmptyRecordSet()
-
-  for (const [projectIndex, project] of user.projects.entries()) {
-    records.project[project.id] = compact({
-      archivedAt: project.archivedAt?.toISOString(),
-      createdAt: project.createdAt?.toISOString(),
-      description: project.description,
-      lastUpdatedAt: project.lastUpdatedAt?.toISOString(),
-      name: project.name,
-      position: projectIndex,
-      priority: project.priority,
-      status: project.status,
-    })
-
-    for (const [taskIndex, task] of project.tasks.entries()) {
-      records.task[task.id] = compact({
-        description: task.description,
-        name: task.name,
-        position: taskIndex,
-        priority: task.priority,
-        project: project.id,
-        status: task.status,
-      })
-
-      for (const [sessionIndex, session] of task.sessions.entries()) {
-        records.session[session.id] = compact({
-          description: session.description,
-          end: session.end?.toISOString(),
-          flow: session.flow,
-          position: sessionIndex,
-          start: session.start.toISOString(),
-          task: task.id,
-        })
-      }
-    }
-  }
-
-  for (const visit of user.visits) records.visit[visit.id] = { time: visit.time.toISOString() }
-
-  records.settings[SETTINGS_RKEY] = compact({
-    ...user.settings.automation,
-    exportReminder: user.settings.exportReminder,
-    lastExported: user.settings.lastExported.toISOString(),
-    profilePicture: profilePictureBlob,
-    theme: user.settings.theme,
-    username: user.username,
-  })
-
-  return records
+export function stamp(date = new Date()): string {
+  return date.toISOString()
 }
 
-export function recordSetToUser(records: RecordSet, options: RecordSetToUserOptions): User {
-  const sessionsByTask = groupByParent(records.session, 'task')
-  const tasksByProject = groupByParent(records.task, 'project')
-  const settings = records.settings[SETTINGS_RKEY]
-
-  return parseUser({
-    id: options.did,
-    isCurrentlyInTestMode: false,
-    profilePicture: options.profilePicture ?? null,
-    projects: sortByPosition(records.project).map(([projectId, project]) => ({
-      ...project,
-      id: projectId,
-      archivedAt: project.archivedAt ?? null,
-      tasks: (tasksByProject.get(projectId) ?? []).map(([taskId, task]) => ({
-        ...task,
-        id: taskId,
-        sessions: (sessionsByTask.get(taskId) ?? []).map(([sessionId, session]) => ({
-          ...session,
-          end: session.end ?? null,
-          id: sessionId,
-        })),
-      })),
-    })),
-    settings: {
-      automation: Object.fromEntries(AUTOMATION_KEYS.map((key) => [key, settings?.[key] ?? true])),
-      exportReminder: settings?.exportReminder,
-      lastExported: settings?.lastExported,
-      theme: settings?.theme,
-    },
-    username: typeof settings?.username === 'string' ? settings.username : options.handle,
-    version: DATA_VERSION,
-    visits: Object.entries(records.visit)
-      .map(([id, visit]) => ({ id, time: visit.time }))
-      .sort((a, b) => String(b.time).localeCompare(String(a.time))),
-  })
+export function changedAt(value: object): string {
+  const { createdAt, updatedAt } = value as { createdAt?: string; updatedAt?: string }
+  return updatedAt ?? createdAt ?? ''
 }
 
-export function diffRecordSets(previous: RecordSet, next: RecordSet): RecordOperation[] {
-  const operations: RecordOperation[] = []
-
-  for (const collection of RECORD_COLLECTIONS) {
-    const before = previous[collection]
-    const after = next[collection]
-
-    for (const [rkey, value] of Object.entries(after)) {
-      if (!(rkey in before) || serializeRecord(before[rkey]) !== serializeRecord(value)) {
-        operations.push({ collection, rkey, type: 'put', value })
-      }
-    }
-    for (const rkey of Object.keys(before)) {
-      if (!(rkey in after)) operations.push({ collection, rkey, type: 'delete' })
-    }
-  }
-
-  return operations
-}
-
-export function applyRecordOperations(records: RecordSet, operations: RecordOperation[]): RecordSet {
-  const result = cloneRecordSet(records)
-
-  for (const operation of operations) {
-    if (operation.type === 'put') result[operation.collection][operation.rkey] = operation.value
-    else delete result[operation.collection][operation.rkey]
-  }
-
-  return result
-}
-
-export function cloneRecordSet(records: RecordSet): RecordSet {
-  return {
-    project: { ...records.project },
-    session: { ...records.session },
-    settings: { ...records.settings },
-    task: { ...records.task },
-    visit: { ...records.visit },
-  }
-}
-
-export function isRecordSetEmpty(records: RecordSet): boolean {
-  return RECORD_COLLECTIONS.every((collection) => Object.keys(records[collection]).length === 0)
-}
-
-export function hasSharedRecords(a: RecordSet, b: RecordSet): boolean {
-  return RECORD_COLLECTIONS.some(
-    (collection) => collection !== 'settings' && Object.keys(a[collection]).some((rkey) => rkey in b[collection]),
-  )
-}
-
-function serializeRecord(value: RecordValue | undefined) {
+export function serializeValue(value: object | undefined): string {
   if (!value) return ''
-  return JSON.stringify(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, value[key]]),
-  )
+  const entries = Object.entries(value).filter(([key, v]) => v !== undefined && key !== '$type')
+  return JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : 1)))
 }
 
-function compact(value: RecordValue): RecordValue {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined))
+export function compact<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T
 }
 
-function groupByParent(records: Record<string, RecordValue>, parentKey: string) {
-  const groups = new Map<string, [string, RecordValue][]>()
-  for (const entry of sortByPosition(records)) {
-    const parent = String(entry[1][parentKey])
-    const group = groups.get(parent) ?? []
-    group.push(entry)
-    groups.set(parent, group)
-  }
-  return groups
+function normalizeProject(raw: unknown): ProjectValue | null {
+  const r = toRaw(raw)
+  const name = toText(r.name, MAX_NAME_LENGTH)
+  if (name === undefined) return null
+  return compact({
+    archivedAt: toDatetime(r.archivedAt),
+    createdAt: toDatetime(r.createdAt) ?? stamp(new Date(0)),
+    description: toText(r.description, MAX_DESCRIPTION_LENGTH) || undefined,
+    name,
+    order: toInteger(r.order),
+    priority: toOption(PRIORITIES, r.priority) ?? 'medium',
+    status: toOption(PROJECT_STATUSES, r.status) ?? 'planned',
+    updatedAt: toDatetime(r.updatedAt),
+  })
 }
 
-function sortByPosition(records: Record<string, RecordValue>): [string, RecordValue][] {
-  return Object.entries(records).sort(
-    ([, a], [, b]) =>
-      (typeof a.position === 'number' ? a.position : Number.MAX_SAFE_INTEGER) -
-      (typeof b.position === 'number' ? b.position : Number.MAX_SAFE_INTEGER),
-  )
+function normalizeTask(raw: unknown): TaskValue | null {
+  const r = toRaw(raw)
+  const name = toText(r.name, MAX_NAME_LENGTH)
+  if (name === undefined || typeof r.project !== 'string') return null
+  return compact({
+    createdAt: toDatetime(r.createdAt) ?? stamp(new Date(0)),
+    description: toText(r.description, MAX_DESCRIPTION_LENGTH) || undefined,
+    name,
+    order: toInteger(r.order),
+    priority: toOption(PRIORITIES, r.priority) ?? 'medium',
+    project: r.project,
+    status: toOption(TASK_STATUSES, r.status) ?? 'backlog',
+    updatedAt: toDatetime(r.updatedAt),
+  })
 }
 
-export type RecordCollection = (typeof RECORD_COLLECTIONS)[number]
-export type RecordValue = Record<string, unknown>
-export type RecordSet = Record<RecordCollection, Record<string, RecordValue>>
-
-export type RecordOperation =
-  | { collection: RecordCollection; rkey: string; type: 'put'; value: RecordValue }
-  | { collection: RecordCollection; rkey: string; type: 'delete' }
-
-interface RecordSetToUserOptions {
-  did: string
-  handle: string
-  profilePicture?: string | null
+function normalizeSession(raw: unknown): SessionValue | null {
+  const r = toRaw(raw)
+  const start = toDatetime(r.start)
+  if (!start || typeof r.task !== 'string') return null
+  return compact({
+    createdAt: toDatetime(r.createdAt) ?? start,
+    description: toText(r.description, MAX_DESCRIPTION_LENGTH) || undefined,
+    end: toDatetime(r.end),
+    flow: toOption(FLOWS, r.flow) ?? 'good',
+    start,
+    task: r.task,
+    updatedAt: toDatetime(r.updatedAt),
+  })
 }
+
+function normalizeVisit(raw: unknown): VisitValue | null {
+  const time = toDatetime(toRaw(raw).time)
+  return time ? { time } : null
+}
+
+function normalizePreferences(raw: unknown): PreferencesValue | null {
+  const r = toRaw(raw)
+  const automations = AUTOMATION_KEYS.map((key) => [key, typeof r[key] === 'boolean' ? r[key] : undefined])
+  return compact({
+    ...(Object.fromEntries(automations) as Partial<Record<AutomationKey, boolean>>),
+    accent: matches(ACCENT_RE, r.accent),
+    exportReminder: toOption(EXPORT_REMINDERS, r.exportReminder),
+    lastExportedAt: toDatetime(r.lastExportedAt),
+    locale: matches(LOCALE_RE, r.locale),
+    picture: String(r.picture ?? '').length <= MAX_PICTURE_LENGTH ? matches(PICTURE_RE, r.picture) : undefined,
+    recordVisits: typeof r.recordVisits === 'boolean' ? r.recordVisits : undefined,
+    storageId: toText(r.storageId, 64),
+    updatedAt: toDatetime(r.updatedAt) ?? stamp(new Date(0)),
+    username: toText(r.username, MAX_USERNAME_LENGTH) || undefined,
+  })
+}
+
+function toRaw(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
+}
+
+function toText(value: unknown, max: number): string | undefined {
+  return typeof value === 'string' ? value.slice(0, max) : undefined
+}
+
+function toInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : undefined
+}
+
+function toDatetime(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
+}
+
+function toOption<T extends string>(options: readonly T[], value: unknown): T | undefined {
+  return options.find((option) => option === value)
+}
+
+function matches(pattern: RegExp, value: unknown): string | undefined {
+  return typeof value === 'string' && pattern.test(value) ? value : undefined
+}
+
+export type CollectionName = (typeof COLLECTIONS)[number]
+export type AutomationKey = (typeof AUTOMATION_KEYS)[number]
+
+export interface ProjectValue {
+  archivedAt?: string
+  createdAt: string
+  description?: string
+  name: string
+  order?: number
+  priority: (typeof PRIORITIES)[number]
+  status: (typeof PROJECT_STATUSES)[number]
+  updatedAt?: string
+}
+
+export interface TaskValue {
+  createdAt: string
+  description?: string
+  name: string
+  order?: number
+  priority: (typeof PRIORITIES)[number]
+  project: string
+  status: (typeof TASK_STATUSES)[number]
+  updatedAt?: string
+}
+
+export interface SessionValue {
+  createdAt: string
+  description?: string
+  end?: string
+  flow: (typeof FLOWS)[number]
+  start: string
+  task: string
+  updatedAt?: string
+}
+
+export interface VisitValue {
+  time: string
+}
+
+export interface PreferencesValue extends Partial<Record<AutomationKey, boolean>> {
+  accent?: string
+  exportReminder?: (typeof EXPORT_REMINDERS)[number]
+  lastExportedAt?: string
+  locale?: string
+  picture?: string
+  recordVisits?: boolean
+  storageId?: string
+  updatedAt: string
+  username?: string
+}
+
+export interface RecordValues {
+  preferences: PreferencesValue
+  project: ProjectValue
+  session: SessionValue
+  task: TaskValue
+  visit: VisitValue
+}
+
+export type RecordValue = RecordValues[CollectionName]

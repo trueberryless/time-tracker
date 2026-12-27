@@ -1,4 +1,4 @@
-const PROFILE_PICTURE_SIZE = 256
+const PROFILE_PICTURE_SIZE = 192
 
 export async function resizeImageToDataUrl(file: File, size = PROFILE_PICTURE_SIZE): Promise<string> {
   const bitmap = await createImageBitmap(file)
@@ -12,5 +12,5 @@ export async function resizeImageToDataUrl(file: File, size = PROFILE_PICTURE_SI
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
 
-  return canvas.toDataURL('image/webp', 0.9)
+  return canvas.toDataURL('image/webp', 0.8)
 }

@@ -8,6 +8,7 @@ const NOTIFICATIONS_READ_KEY = 'notificationsRead'
 useHead({ title: 'Dashboard · Time Tracker' })
 
 const { user } = useTracker()
+const { exportCsv } = useBackup()
 const dateRange = ref<DateRange | undefined>({ from: addWeeks(new Date(), -6), to: new Date() })
 const rangePicker = useTemplateRef<{ focus: () => void }>('rangePicker')
 const notificationsRead = ref(false)
@@ -42,7 +43,7 @@ function downloadRange() {
     rangePicker.value?.focus()
     return
   }
-  downloadCsv(dateRange.value)
+  exportCsv(dateRange.value)
 }
 
 function markNotificationsRead(value: string | number) {

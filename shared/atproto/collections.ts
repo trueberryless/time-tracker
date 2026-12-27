@@ -6,9 +6,9 @@ export const collections = defineCollections(lexicons)
 
 const vault = defineSpace(lexicons.vault, {
   collections: {
+    preferences: collections.preferences,
     project: collections.project,
     session: collections.session,
-    settings: collections.settings,
     task: collections.task,
     visit: collections.visit,
   },

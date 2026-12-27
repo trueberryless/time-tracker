@@ -17,7 +17,7 @@ export default defineConfig({
         'shared/**/*.ts',
         'server/**/*.ts',
       ],
-      thresholds: { lines: 50, statements: 50, functions: 50, branches: 40 },
+      thresholds: { lines: 70, statements: 70, functions: 65, branches: 55 },
     },
     projects: [
       {
@@ -28,6 +28,7 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           include: ['tests/unit/**/*.test.ts'],
+          setupFiles: ['tests/unit/setup.ts'],
           globalSetup: ['tests/global-setup.ts'],
           restoreMocks: true,
           unstubEnvs: true,

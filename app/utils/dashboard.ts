@@ -49,7 +49,10 @@ export function getRecentSessionsInfoText(user: User, dateRange: DateRange | und
 }
 
 export function shouldShowExportNotification(user: User, now = new Date()): boolean {
-  const lastExported = user.settings.lastExported.getTime()
+  if (user.projects.length === 0) return false
+
+  const oldest = Math.min(...user.projects.map((project) => project.createdAt.getTime()))
+  const lastExported = user.settings.lastExported?.getTime() ?? oldest
   const threshold = new Date(now)
 
   switch (user.settings.exportReminder) {

@@ -1,7 +1,7 @@
 export function createTask(): Task {
   return {
-    id: crypto.randomUUID(),
-    name: 'New Task',
+    id: nextTid(),
+    name: '',
     priority: 'medium',
     sessions: [],
     status: 'backlog',

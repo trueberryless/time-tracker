@@ -7,7 +7,6 @@ const PATHS = ['/', '/projects', '/tasks', '/sessions', '/settings']
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the pages have no serious violations in ${colorScheme} mode`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    await page.addInitScript(() => (Math.random = () => 0))
     await page.goto('/')
     await page.getByRole('button', { name: 'Try test data' }).click()
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
