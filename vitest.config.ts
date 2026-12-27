@@ -17,7 +17,7 @@ export default defineConfig({
         'shared/**/*.ts',
         'server/**/*.ts',
       ],
-      thresholds: { lines: 70, statements: 70, functions: 65, branches: 55 },
+      thresholds: { lines: 80, statements: 80, functions: 77, branches: 75 },
     },
     projects: [
       {

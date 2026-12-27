@@ -7,12 +7,12 @@ import {
   endOfDay,
   endOfMonth,
   endOfWeek,
-  format,
-  isSameMonth,
   startOfDay,
   startOfMonth,
   startOfWeek,
 } from 'date-fns'
+
+import type { Flow } from '~/utils/models'
 
 export const CALENDAR_VIEWS = ['month', 'week', 'day', 'schedule'] as const
 export const WEEK_STARTS_ON = 1
@@ -57,15 +57,6 @@ export function shiftDate(view: CalendarView, date: Date, direction: 1 | -1): Da
     case 'day':
       return addDays(date, direction)
   }
-}
-
-export function formatViewTitle(view: CalendarView, date: Date): string {
-  if (view === 'day') return format(date, 'EEEE, MMMM d, yyyy')
-  if (view !== 'week') return format(date, 'MMMM yyyy')
-
-  const { end, start } = getViewRange('week', date)
-  if (isSameMonth(start, end)) return `${format(start, 'MMMM d')} – ${format(end, 'd, yyyy')}`
-  return `${format(start, 'MMM d')} – ${format(end, 'MMM d, yyyy')}`
 }
 
 export function getDaySegments(events: CalendarEvent[], day: Date, now = new Date()): DaySegment[] {
@@ -121,20 +112,6 @@ export function resizeEvent(event: CalendarEvent, minutes: number): EventTimes {
 
 export function minutesToDate(day: Date, minutes: number): Date {
   return addMinutes(startOfDay(day), minutes)
-}
-
-export function formatMinutes(minutes: number): string {
-  return format(minutesToDate(new Date(2000, 0, 1), minutes), 'h a')
-}
-
-export function formatEventTimes(event: CalendarEvent): string {
-  return `${format(event.start, 'h:mm a')} – ${event.end ? format(event.end, 'h:mm a') : 'now'}`
-}
-
-export function getEventLabel(event: CalendarEvent): string {
-  const flow = findOption(flows, event.flow)?.label ?? event.flow
-  const archived = event.isReadOnly ? ', archived project' : ''
-  return `${event.taskName}, ${event.projectName}, ${format(event.start, 'EEEE, MMMM d')}, ${formatEventTimes(event)}, ${flow} flow${archived}`
 }
 
 function clampToNow(start: Date, now: Date) {

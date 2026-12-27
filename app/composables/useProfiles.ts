@@ -17,12 +17,12 @@ export function isTestModeStored(): boolean {
 }
 
 export async function startTestMode(): Promise<void> {
+  await deleteDb(TEST_PROFILE)
+  await withDb(TEST_PROFILE, (db) => writeChanges(db, toChanges(createTestValues())))
   try {
     localStorage.setItem(TEST_MODE_KEY, '1')
   } catch {}
-  await deleteDb(TEST_PROFILE)
   await openProfile(TEST_PROFILE)
-  await commitChanges(toChanges(createTestValues()))
 }
 
 export async function exitTestMode(): Promise<void> {

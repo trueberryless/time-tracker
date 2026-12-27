@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import {
+  filterRows,
+  getFacetCounts,
+  getVisibleColumns,
+  paginateRows,
+  sortRows,
+  type TableColumn,
+} from '~/utils/data-table'
+
 interface Row {
   id: string
   name: string
@@ -46,5 +55,11 @@ describe('getFacetCounts', () => {
         ['todo', 1],
       ]),
     )
+  })
+})
+
+describe('paginateRows', () => {
+  it('returns one page', () => {
+    expect(paginateRows(rows, 1, 2).map((r) => r.id)).toEqual(['3'])
   })
 })

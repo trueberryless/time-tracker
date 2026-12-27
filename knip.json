@@ -1,5 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["tests/**/*.test.ts", "tests/e2e/**/*.spec.ts"],
-  "ignoreDependencies": ["@iconify-json/lucide", "@vueuse/core", "vitest-environment-nuxt", "vue-tsc"]
+  "entry": ["tests/**/*.test.ts", "tests/e2e/**/*.spec.ts", "tests/*/setup.ts"],
+  "ignoreDependencies": [
+    "@fontsource-variable/inter",
+    "@iconify-json/lucide",
+    "@vueuse/core",
+    "vitest-environment-nuxt",
+    "vue-tsc"
+  ]
 }

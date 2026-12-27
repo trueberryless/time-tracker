@@ -1,79 +1,76 @@
+import type { ExtendedProject, ExtendedSession, ExtendedTask } from '~/utils/models'
+import type { FilterOption, TableBreakpoint, TableColumn } from '~/utils/data-table'
+import { getProjectDuration } from '~/utils/project'
+import { getSessionDuration } from '~/utils/session'
+import { getTaskDuration, isTaskRunning } from '~/utils/task'
+import type { User } from '~/utils/user'
+
 const ALL: TableBreakpoint[] = ['mobile', 'sm', 'md', 'lg', 'xl']
+const SM: TableBreakpoint[] = ['sm', 'md', 'lg', 'xl']
+const MD: TableBreakpoint[] = ['md', 'lg', 'xl']
+const LG: TableBreakpoint[] = ['lg', 'xl']
 
-export const projectColumns: TableColumn<ExtendedProject>[] = [
-  { accessor: (row) => row.name, breakpoints: ALL, id: 'name', title: 'Name' },
-  { accessor: (row) => row.description, breakpoints: ['lg', 'xl'], id: 'description', title: 'Description' },
-  { accessor: (row) => row.createdAt, breakpoints: ['md', 'lg', 'xl'], id: 'createdAt', title: 'Created At' },
-  { accessor: (row) => row.lastUpdatedAt, breakpoints: ['xl'], id: 'lastUpdatedAt', title: 'Last Updated At' },
-  { accessor: (row) => row.status, breakpoints: ALL, id: 'status', title: 'Status' },
-  { accessor: (row) => row.priority, breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'priority', title: 'Priority' },
-  { breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'actions' },
+export const PROJECT_COLUMNS: TableColumn<ExtendedProject>[] = [
+  { accessor: (row) => row.name, breakpoints: ALL, hideable: false, id: 'name', title: 'fields.name' },
+  { accessor: (row) => row.status, breakpoints: SM, id: 'status', title: 'fields.status' },
+  { accessor: (row) => row.priority, breakpoints: MD, id: 'priority', title: 'fields.priority' },
+  { accessor: (row) => row.duration, breakpoints: ALL, id: 'duration', title: 'fields.timeSpent' },
+  { accessor: (row) => row.createdAt, breakpoints: LG, id: 'createdAt', title: 'fields.created' },
+  { accessor: (row) => row.lastUpdatedAt, breakpoints: ['xl'], id: 'lastUpdatedAt', title: 'fields.updated' },
 ]
 
-export const taskColumns: TableColumn<ExtendedTask>[] = [
-  { accessor: (row) => row.name, breakpoints: ALL, id: 'name', title: 'Name' },
-  { accessor: (row) => row.description, breakpoints: ['xl'], id: 'description', title: 'Description' },
-  { accessor: (row) => row.projectName, breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'projectName', title: 'Project' },
-  {
-    accessor: (row) => getCompletedTaskDuration(row),
-    breakpoints: ['lg', 'xl'],
-    id: 'timeSpent',
-    title: 'Time Running',
-  },
-  { accessor: (row) => row.status, breakpoints: ALL, id: 'status', title: 'Status' },
-  { accessor: (row) => row.priority, breakpoints: ['md', 'lg', 'xl'], id: 'priority', title: 'Priority' },
-  { breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'actions' },
+export const TASK_COLUMNS: TableColumn<ExtendedTask>[] = [
+  { accessor: (row) => row.name, breakpoints: ALL, hideable: false, id: 'name', title: 'fields.name' },
+  { accessor: (row) => row.projectName, breakpoints: MD, id: 'projectName', title: 'fields.project' },
+  { accessor: (row) => row.status, breakpoints: SM, id: 'status', title: 'fields.status' },
+  { accessor: (row) => row.priority, breakpoints: LG, id: 'priority', title: 'fields.priority' },
+  { accessor: (row) => row.duration, breakpoints: SM, id: 'duration', title: 'fields.timeSpent' },
 ]
 
-export const sessionColumns: TableColumn<ExtendedSession>[] = [
-  { accessor: (row) => row.projectName, breakpoints: ['lg', 'xl'], id: 'projectName', title: 'Project' },
-  { accessor: (row) => row.taskName, breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'taskName', title: 'Task' },
-  { accessor: (row) => row.description, breakpoints: ['xl'], id: 'description', title: 'Description' },
-  { accessor: (row) => row.flow, breakpoints: ALL, id: 'flow', order: { mobile: 10 }, title: 'Flow' },
-  { accessor: (row) => row.start, breakpoints: ALL, id: 'start', title: 'Start Time' },
-  { accessor: (row) => row.end, breakpoints: ['md', 'lg', 'xl'], id: 'end', title: 'End Time' },
-  {
-    accessor: (row) => getSessionDuration(row),
-    breakpoints: ['lg', 'xl'],
-    id: 'duration',
-    title: 'Duration',
-  },
-  { breakpoints: ['sm', 'md', 'lg', 'xl'], id: 'actions' },
+export const SESSION_COLUMNS: TableColumn<ExtendedSession>[] = [
+  { accessor: (row) => row.start, breakpoints: ALL, hideable: false, id: 'start', title: 'fields.start' },
+  { accessor: (row) => row.taskName, breakpoints: ALL, id: 'taskName', title: 'fields.task' },
+  { accessor: (row) => row.projectName, breakpoints: MD, id: 'projectName', title: 'fields.project' },
+  { accessor: (row) => row.flow, breakpoints: SM, id: 'flow', title: 'fields.flow' },
+  { accessor: (row) => row.end, breakpoints: LG, id: 'end', title: 'fields.end' },
+  { accessor: (row) => getSessionDuration(row), breakpoints: SM, id: 'duration', title: 'fields.duration' },
 ]
 
 export function getExtendedProjects(user: User): ExtendedProject[] {
-  return user.projects
-    .map((project) => ({
-      ...project,
-      mostRecentDate: getMostRecentSessionDateOfProject(project),
-      projectIsArchived: isProjectArchived(project),
-      someSessionIsRunning: project.tasks.some(isTaskRunning),
-    }))
-    .sort((a, b) => b.mostRecentDate.valueOf() - a.mostRecentDate.valueOf())
+  return user.projects.map((project) => ({
+    ...project,
+    duration: getProjectDuration(project),
+    isArchived: Boolean(project.archivedAt),
+    isRunning: project.tasks.some(isTaskRunning),
+  }))
 }
 
 export function getExtendedTasks(user: User): ExtendedTask[] {
   return user.projects.flatMap((project) =>
     project.tasks.map((task) => ({
       ...task,
-      projectIsArchived: isProjectArchived(project),
+      duration: getTaskDuration(task),
+      isArchived: Boolean(project.archivedAt),
+      isRunning: isTaskRunning(task),
+      projectId: project.id,
       projectName: project.name,
-      someSessionIsRunning: isTaskRunning(task),
     })),
   )
 }
 
 export function getExtendedSessions(user: User): ExtendedSession[] {
-  return user.projects.flatMap((project) =>
-    project.tasks.flatMap((task) =>
-      task.sessions.map((session) => ({
-        ...session,
-        projectIsArchived: isProjectArchived(project),
-        projectName: project.name,
-        taskName: task.name,
-      })),
-    ),
-  )
+  return user.projects
+    .flatMap((project) =>
+      project.tasks.flatMap((task) =>
+        task.sessions.map((session) => ({
+          ...session,
+          isArchived: Boolean(project.archivedAt),
+          projectName: project.name,
+          taskName: task.name,
+        })),
+      ),
+    )
+    .sort((a, b) => b.start.getTime() - a.start.getTime())
 }
 
 export function getUniqueNames(names: string[]): FilterOption[] {

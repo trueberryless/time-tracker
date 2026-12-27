@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { AlertCircle } from '@lucide/vue'
+import { useI18n } from 'vue-i18n'
 import type { NuxtError } from '#app'
 
 const { error } = defineProps<{ error: NuxtError }>()
+const { t } = useI18n()
+const isNotFound = computed(() => error.statusCode === 404)
 
-useHead({ title: `${error.statusCode === 404 ? 'Page not found' : 'Error'} · Time Tracker` })
+useHead(() => ({ title: `${isNotFound.value ? t('errors.notFoundTitle') : t('errors.title')} · Time Tracker` }))
 </script>
 
 <template>
-  <main class="bg-muted/40 flex min-h-screen items-center justify-center p-4">
-    <Alert variant="destructive" class="max-w-lg">
-      <AlertCircle class="h-4 w-4" aria-hidden="true" />
-      <AlertTitle>{{ error.statusCode === 404 ? 'Page not found' : 'Something went wrong' }}</AlertTitle>
-      <AlertDescription>
-        <p>{{ error.statusCode === 404 ? 'This page does not exist.' : error.message }}</p>
-        <Button variant="link" class="h-auto px-0" @click="clearError({ redirect: '/' })">Go to the dashboard</Button>
-      </AlertDescription>
-    </Alert>
+  <main class="bg-default grid min-h-dvh place-items-center p-6">
+    <div class="max-w-sm space-y-4 text-center">
+      <Logo :size="48" class="mx-auto" decorative />
+      <h1 class="text-2xl font-bold tracking-tight">
+        {{ isNotFound ? $t('errors.notFoundTitle') : $t('errors.title') }}
+      </h1>
+      <p class="text-muted">{{ isNotFound ? $t('errors.notFoundBody') : error.message }}</p>
+      <UButton :label="$t('errors.home')" @click="clearError({ redirect: '/' })" />
+    </div>
   </main>
 </template>

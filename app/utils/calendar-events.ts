@@ -1,4 +1,6 @@
-const PROJECT_COLOR_COUNT = 5
+import type { CalendarEvent } from '~/utils/calendar-view'
+import { getChartColor } from '~/utils/dashboard-charts'
+import type { User } from '~/utils/user'
 
 export function getCalendarEvents(user: User, options: CalendarEventOptions = {}): CalendarEvent[] {
   const { taskId } = options
@@ -8,11 +10,11 @@ export function getCalendarEvents(user: User, options: CalendarEventOptions = {}
       .filter((task) => !taskId || task.id === taskId)
       .flatMap((task) =>
         task.sessions.map((session) => ({
-          color: `hsl(var(--chart-${(projectIndex % PROJECT_COLOR_COUNT) + 1}))`,
+          color: getChartColor(projectIndex),
           end: session.end,
           flow: session.flow,
           id: session.id,
-          isReadOnly: isProjectArchived(project),
+          isReadOnly: Boolean(project.archivedAt),
           projectName: project.name,
           start: session.start,
           taskId: task.id,
@@ -22,17 +24,6 @@ export function getCalendarEvents(user: User, options: CalendarEventOptions = {}
   )
 }
 
-export function getEditableTasks(user: User): EditableTask[] {
-  return user.projects
-    .filter((project) => !isProjectArchived(project))
-    .flatMap((project) => project.tasks.map((task) => ({ id: task.id, label: `${project.name} - ${task.name}` })))
-}
-
 export interface CalendarEventOptions {
   taskId?: string
-}
-
-export interface EditableTask {
-  id: string
-  label: string
 }

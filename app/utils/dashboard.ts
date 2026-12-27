@@ -1,94 +1,86 @@
-import { format } from 'date-fns'
+import type { DateRange } from '~/utils/date-range'
+import type { Flow } from '~/utils/models'
+import { getProjectDuration } from '~/utils/project'
+import { getAllSessions, getSessionDuration, isSessionInDateRange } from '~/utils/session'
+import { getAllTasks, getLastWork, getTaskDuration } from '~/utils/task'
+import type { Project, Task, User } from '~/utils/user'
 
-import type { Flow } from './models'
+const DAY_MS = 24 * 60 * 60 * 1000
+const PROJECT_REST_MS = 90 * DAY_MS
+const TASK_REST_MS = 30 * DAY_MS
+const FINISHED = new Set(['canceled', 'completed', 'done'])
 
-const ALL_FLOWS: Flow[] = ['smooth', 'good', 'neutral', 'disrupted']
-
-export function getWorkingTime(user: User, dateRange: DateRange | undefined, flowFilter = ALL_FLOWS): number {
+export function getWorkingTime(user: User, dateRange?: DateRange, flow?: Flow, now = Date.now()): number {
   return getAllSessions(user)
-    .filter((session) => (!dateRange || isSessionInDateRange(session, dateRange)) && flowFilter.includes(session.flow))
-    .reduce((total, session) => total + getSessionDuration(session), 0)
+    .filter((session) => (!dateRange || isSessionInDateRange(session, dateRange)) && (!flow || session.flow === flow))
+    .reduce((total, session) => total + getSessionDuration(session, now), 0)
 }
 
-export function getSmoothWorkingShare(user: User, dateRange: DateRange | undefined): string {
-  return ((getWorkingTime(user, dateRange, ['smooth']) / getWorkingTime(user, dateRange)) * 100).toFixed(2)
+export function getSmoothShare(user: User, dateRange?: DateRange, now = Date.now()): number {
+  const total = getWorkingTime(user, dateRange, undefined, now)
+  return total > 0 ? getWorkingTime(user, dateRange, 'smooth', now) / total : 0
 }
 
-export function getProjectDurationInfoText(user: User, dateRange?: DateRange): string {
-  return getLeadInfoText(
-    user.projects.map((project) => getProjectDuration(project, dateRange)),
-    'No other projects',
-  )
+export function getTopProject(user: User, dateRange?: DateRange, now = Date.now()): Leader<Project> | undefined {
+  return getLeader(user.projects, (project) => getProjectDuration(project, dateRange, now))
 }
 
-export function getTaskDurationInfoText(user: User, dateRange?: DateRange): string {
-  return getLeadInfoText(
-    getAllTasks(user).map((task) => getTaskDuration(task, dateRange)),
-    'No other tasks',
-  )
+export function getTopTask(user: User, dateRange?: DateRange, now = Date.now()): Leader<Task> | undefined {
+  return getLeader(getAllTasks(user), (task) => getTaskDuration(task, dateRange, now))
 }
 
-export function getMostRecentSessionDateOfUser(user: User, dateRange?: DateRange): Date {
-  return getMostRecentSessionDate(getAllSessions(user), dateRange)
+export function getLastWorkDate(user: User, dateRange?: DateRange): Date | null {
+  const times = getAllSessions(user)
+    .filter((session) => !dateRange || isSessionInDateRange(session, dateRange))
+    .map((session) => (session.end ?? session.start).getTime())
+  return times.length ? new Date(Math.max(...times)) : null
 }
 
-export function getRecentTasksInfoText(user: User, dateRange: DateRange | undefined): string {
-  if (!dateRange?.from) return `You worked on ${pluralize(getAllTasks(user).length, 'task')}.`
-
-  const count = getAllTasks(user).filter((task) =>
-    task.sessions.some((session) => isSessionInDateRange(session, dateRange)),
-  ).length
-  return `You worked on ${pluralize(count, 'task')}${formatRangeSuffix(dateRange)}.`
-}
-
-export function getRecentSessionsInfoText(user: User, dateRange: DateRange | undefined): string {
-  if (!dateRange?.from) return `You worked on ${pluralize(getAllSessions(user).length, 'session')}.`
-
-  const count = getAllSessions(user).filter((session) => isSessionInDateRange(session, dateRange)).length
-  return `You worked on ${pluralize(count, 'session')}${formatRangeSuffix(dateRange)}.`
-}
-
-export function shouldShowExportNotification(user: User, now = new Date()): boolean {
+export function isExportDue(user: User, now = new Date()): boolean {
   if (user.projects.length === 0) return false
 
   const oldest = Math.min(...user.projects.map((project) => project.createdAt.getTime()))
   const lastExported = user.settings.lastExported?.getTime() ?? oldest
   const threshold = new Date(now)
-
-  switch (user.settings.exportReminder) {
-    case 'daily':
-      threshold.setDate(threshold.getDate() - 1)
-      break
-    case 'weekly':
-      threshold.setDate(threshold.getDate() - 7)
-      break
-    case 'monthly':
-      threshold.setMonth(threshold.getMonth() - 1)
-      break
-  }
+  if (user.settings.exportReminder === 'daily') threshold.setDate(threshold.getDate() - 1)
+  else if (user.settings.exportReminder === 'weekly') threshold.setDate(threshold.getDate() - 7)
+  else threshold.setMonth(threshold.getMonth() - 1)
 
   return lastExported <= threshold.getTime()
 }
 
-function getLeadInfoText(durations: number[], emptyText: string): string {
-  let max = 0
-  let second = 0
-
-  for (const duration of durations) {
-    if (duration > max) {
-      second = max
-      max = duration
-    } else if (duration > second) {
-      second = duration
-    }
-  }
-
-  if (max > 0 && second > 0) return `${(((max - second) / second) * 100).toFixed(2)}% more than second`
-  return emptyText
+export function getRestingProjects(user: User, now = Date.now()): Project[] {
+  if (!user.settings.automation.projectStatusRetirement) return []
+  return user.projects.filter((project) => {
+    const lastWork = Math.max(0, ...project.tasks.map(getLastWork))
+    return !project.archivedAt && !FINISHED.has(project.status) && isResting(lastWork, now, PROJECT_REST_MS)
+  })
 }
 
-function formatRangeSuffix(dateRange: DateRange) {
-  if (!dateRange.from) return ''
-  if (!dateRange.to) return ` on ${format(dateRange.from, 'MMMM d')}`
-  return ` between ${format(dateRange.from, 'MMMM d')} and ${format(dateRange.to, 'MMMM d')}`
+export function getRestingTasks(user: User, now = Date.now()): Task[] {
+  if (!user.settings.automation.taskStatusRetirement) return []
+  return user.projects
+    .filter((project) => !project.archivedAt)
+    .flatMap((project) => project.tasks)
+    .filter((task) => !FINISHED.has(task.status) && isResting(getLastWork(task), now, TASK_REST_MS))
+}
+
+function isResting(lastWork: number, now: number, rest: number) {
+  return lastWork > 0 && now - lastWork > rest
+}
+
+function getLeader<T>(items: T[], getDuration: (item: T) => number): Leader<T> | undefined {
+  const [first, second] = items
+    .map((item) => ({ duration: getDuration(item), item }))
+    .filter(({ duration }) => duration > 0)
+    .sort((a, b) => b.duration - a.duration)
+  if (!first) return undefined
+  return { ...first, lead: second ? first.duration / second.duration - 1 : null }
+}
+
+export interface Leader<T> {
+  duration: number
+  item: T
+  /** How much longer than the second one, as a share. */
+  lead: number | null
 }

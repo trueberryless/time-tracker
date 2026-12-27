@@ -1,5 +1,3 @@
-import { toast } from 'vue-sonner'
-
 import type { Change } from '~/composables/useStore'
 import type { SessionValue } from '~/utils/records'
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '~~/shared/atproto/lexicons'
@@ -23,12 +21,14 @@ export function useTracker() {
   return { isAccount, isTestMode, loaded, runningSession, user }
 }
 
-export async function startTask(taskId: string): Promise<void> {
+/** Starts a timer and returns the message key of the automation that ran, if any. */
+export async function startTask(taskId: string): Promise<string | null> {
   const { project, session, task } = useStoreValues().value
   const current = task[taskId]
-  if (!current) return
+  if (!current || project[current.project]?.archivedAt) return null
 
   const now = stamp()
+  let kickoff: string | null = null
   const changes: Change[] = stopRunningSessions(now)
   const isFirstSession = !Object.values(session).some((value) => value.task === taskId)
   if (isFirstSession && (current.status === 'backlog' || current.status === 'todo')) {
@@ -44,10 +44,9 @@ export async function startTask(taskId: string): Promise<void> {
         value: touch({ ...owner, status: 'in progress' as const }),
       })
     }
-    if (taskStatusKickoff && projectStatusKickoff) {
-      toast('We automatically moved your task and project to “In Progress”.')
-    } else if (taskStatusKickoff) toast('We automatically moved your task to “In Progress”.')
-    else if (projectStatusKickoff) toast('We automatically moved your project to “In Progress”.')
+    if (taskStatusKickoff && projectStatusKickoff) kickoff = 'timer.kickoffBoth'
+    else if (taskStatusKickoff) kickoff = 'timer.kickoffTask'
+    else if (projectStatusKickoff) kickoff = 'timer.kickoffProject'
   }
 
   changes.push({
@@ -56,15 +55,11 @@ export async function startTask(taskId: string): Promise<void> {
     value: { createdAt: now, flow: 'good', start: now, task: taskId },
   })
   await commitChanges(changes)
+  return kickoff
 }
 
 export async function stopTimer(): Promise<void> {
   await commitChanges(stopRunningSessions(stamp()))
-}
-
-export async function toggleTaskSession(taskId: string): Promise<void> {
-  const isRunning = Object.values(useStoreValues().value.session).some((value) => value.task === taskId && !value.end)
-  await (isRunning ? stopTimer() : startTask(taskId))
 }
 
 export async function addProject(project: ProjectInput): Promise<void> {
@@ -151,6 +146,24 @@ export async function unarchiveProject(projectId: string): Promise<void> {
   if (!current) return
   const { archivedAt: _archivedAt, ...value } = current
   await commitChanges([{ collection: 'project', rkey: projectId, value: touch(value) }])
+}
+
+export async function finishProjects(projectIds: string[]): Promise<void> {
+  const { project } = useStoreValues().value
+  await commitChanges(
+    projectIds.map((rkey) => ({
+      collection: 'project',
+      rkey,
+      value: touch({ ...project[rkey]!, status: 'completed' as const }),
+    })),
+  )
+}
+
+export async function finishTasks(taskIds: string[]): Promise<void> {
+  const { task } = useStoreValues().value
+  await commitChanges(
+    taskIds.map((rkey) => ({ collection: 'task', rkey, value: touch({ ...task[rkey]!, status: 'done' as const }) })),
+  )
 }
 
 export async function reorderProject(projectId: string, targetIndex: number): Promise<void> {

@@ -1,134 +1,43 @@
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUp,
-  Circle,
-  CircleCheck,
-  CircleDotDashed,
-  CircleHelp,
-  CirclePause,
-  CircleX,
-  Fish,
-  PawPrint,
-  Rabbit,
-  Snail,
-  Timer,
-} from '@lucide/vue'
-import type { Component } from 'vue'
-
 import type { AutomationKey } from '~/utils/records'
 import type { Project, Session, Task } from '~/utils/user'
-import type { EXPORT_REMINDERS, FLOWS, PRIORITIES, PROJECT_STATUSES, TASK_STATUSES } from '~~/shared/atproto/lexicons'
+import { EXPORT_REMINDERS, FLOWS, PRIORITIES, PROJECT_STATUSES, TASK_STATUSES } from '~~/shared/atproto/lexicons'
 
-export const projectStatuses: Option<ProjectStatus>[] = [
-  { icon: Circle, label: 'Planned', value: 'planned' },
-  { icon: Timer, label: 'In Progress', value: 'in progress' },
-  { icon: CircleDotDashed, label: 'In Review', value: 'in review' },
-  { icon: CircleCheck, label: 'Completed', value: 'completed' },
-  { icon: CirclePause, label: 'On Hold', value: 'on hold' },
-  { icon: CircleX, label: 'Canceled', value: 'canceled' },
-]
-
-export const taskStatuses: Option<TaskStatus>[] = [
-  { icon: CircleHelp, label: 'Backlog', value: 'backlog' },
-  { icon: Circle, label: 'Todo', value: 'todo' },
-  { icon: Timer, label: 'In Progress', value: 'in progress' },
-  { icon: CircleCheck, label: 'Done', value: 'done' },
-  { icon: CircleX, label: 'Canceled', value: 'canceled' },
-]
-
-export const priorities: Option<Priority>[] = [
-  { icon: ArrowDown, label: 'Low', value: 'low' },
-  { icon: ArrowRight, label: 'Medium', value: 'medium' },
-  { icon: ArrowUp, label: 'High', value: 'high' },
-]
-
-export const flows: Option<Flow>[] = [
-  { icon: Rabbit, label: 'Smooth', value: 'smooth' },
-  { icon: PawPrint, label: 'Good', value: 'good' },
-  { icon: Fish, label: 'Neutral', value: 'neutral' },
-  { icon: Snail, label: 'Disrupted', value: 'disrupted' },
-]
-
-export const themes: { label: string; value: Theme }[] = [
-  { label: 'Default', value: 'default' },
-  { label: 'Palette', value: 'palette' },
-  { label: 'Amethyst', value: 'amethyst' },
-  { label: 'Sapphire', value: 'sapphire' },
-  { label: 'Emerald', value: 'emerald' },
-  { label: 'Ruby', value: 'ruby' },
-  { label: 'Coral', value: 'coral' },
-  { label: 'Amber', value: 'amber' },
-  { label: 'Daylight', value: 'daylight' },
-  { label: 'Midnight', value: 'midnight' },
-]
-
-export const automationSettings: AutomationSetting[] = [
-  {
-    description: 'Automatically stop all running sessions when a project gets archived.',
-    group: 'Archive',
-    key: 'archiveStopSessions',
-    label: 'Archive Stop Sessions',
-    toastActivate: 'Sessions will now automatically be stopped when the project gets archived.',
-    toastDeactivate: 'Sessions will no longer automatically be stopped when the project gets archived.',
-  },
-  {
-    description: 'Move project status to “Completed” when it gets archived.',
-    group: 'Archive',
-    key: 'archiveProjectStatusRetirement',
-    label: 'Archive Project Status Retirement',
-    toastActivate: 'Projects will now automatically be marked as “Completed” when they get archived.',
-    toastDeactivate: 'Projects will no longer automatically be marked as “Completed” when they get archived.',
-  },
-  {
-    description: 'Move task status to “Completed” when their project gets archived.',
-    group: 'Archive',
-    key: 'archiveTaskStatusRetirement',
-    label: 'Archive Task Status Retirement',
-    toastActivate: 'Tasks will now automatically be marked as “Completed” when their project gets archived.',
-    toastDeactivate: 'Tasks will no longer automatically be marked as “Completed” when their project gets archived.',
-  },
-  {
-    description: 'Mark projects as “In Progress” when a session is started.',
-    group: 'Project',
-    key: 'projectStatusKickoff',
-    label: 'Project Status Kickoff',
-    toastActivate: 'Projects will now automatically be marked as “In Progress” when a session is started.',
-    toastDeactivate: 'Projects will no longer automatically be marked as “In Progress” when a session is started.',
-  },
-  {
-    description: 'Mark projects as “Completed” when no session has been started for 3 months.',
-    group: 'Project',
-    key: 'projectStatusRetirement',
-    label: 'Project Status Retirement',
-    toastActivate:
-      'Projects will now automatically be marked as “Completed” when no session has been started for 3 months.',
-    toastDeactivate:
-      'Projects will no longer automatically be marked as “Completed” when no session has been started for 3 months.',
-  },
-  {
-    description: 'Mark tasks as “In Progress” when a session is started.',
-    group: 'Task',
-    key: 'taskStatusKickoff',
-    label: 'Task Status Kickoff',
-    toastActivate: 'Tasks will now automatically be marked as “In Progress” when a session is started.',
-    toastDeactivate: 'Tasks will no longer automatically be marked as “In Progress” when a session is started.',
-  },
-  {
-    description: 'Mark tasks as “Completed” when no session has been started for one month.',
-    group: 'Task',
-    key: 'taskStatusRetirement',
-    label: 'Task Status Retirement',
-    toastActivate:
-      'Tasks will now automatically be marked as “Completed” when no session has been started for one month.',
-    toastDeactivate:
-      'Tasks will no longer automatically be marked as “Completed” when no session has been started for one month.',
-  },
-]
-
-export function findOption<T extends string>(options: Option<T>[], value: string | undefined): Option<T> | undefined {
-  return options.find((option) => option.value === value)
+export const STATUS_ICONS: Record<ProjectStatus | TaskStatus, string> = {
+  backlog: 'i-lucide-inbox',
+  canceled: 'i-lucide-circle-x',
+  completed: 'i-lucide-circle-check',
+  done: 'i-lucide-circle-check',
+  'in progress': 'i-lucide-circle-play',
+  'in review': 'i-lucide-circle-dot-dashed',
+  'on hold': 'i-lucide-circle-pause',
+  planned: 'i-lucide-circle',
+  todo: 'i-lucide-circle',
 }
+
+export const PRIORITY_ICONS: Record<Priority, string> = {
+  high: 'i-lucide-arrow-up',
+  low: 'i-lucide-arrow-down',
+  medium: 'i-lucide-arrow-right',
+}
+
+export const FLOW_ICONS: Record<Flow, string> = {
+  disrupted: 'i-lucide-snail',
+  good: 'i-lucide-paw-print',
+  neutral: 'i-lucide-fish',
+  smooth: 'i-lucide-rabbit',
+}
+
+export const AUTOMATIONS: AutomationKey[] = [
+  'projectStatusKickoff',
+  'taskStatusKickoff',
+  'archiveStopSessions',
+  'archiveProjectStatusRetirement',
+  'archiveTaskStatusRetirement',
+  'projectStatusRetirement',
+  'taskStatusRetirement',
+]
+
+export { EXPORT_REMINDERS, FLOWS, PRIORITIES, PROJECT_STATUSES, TASK_STATUSES }
 
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 export type TaskStatus = (typeof TASK_STATUSES)[number]
@@ -136,35 +45,28 @@ export type Priority = (typeof PRIORITIES)[number]
 export type Flow = (typeof FLOWS)[number]
 export type ExportReminder = (typeof EXPORT_REMINDERS)[number]
 
-export interface Option<T extends string = string> {
-  icon: Component
-  label: string
-  value: T
-}
-
-export interface AutomationSetting {
-  description: string
-  group: string
-  key: AutomationKey
-  label: string
-  toastActivate: string
-  toastDeactivate: string
+export interface Message {
+  count?: number
+  key: string
+  params?: Record<string, number | string>
 }
 
 export interface ExtendedProject extends Project {
-  mostRecentDate: Date
-  projectIsArchived: boolean
-  someSessionIsRunning: boolean
+  duration: number
+  isArchived: boolean
+  isRunning: boolean
 }
 
 export interface ExtendedTask extends Task {
-  projectIsArchived: boolean
+  duration: number
+  isArchived: boolean
+  isRunning: boolean
+  projectId: string
   projectName: string
-  someSessionIsRunning: boolean
 }
 
 export interface ExtendedSession extends Session {
-  projectIsArchived: boolean
+  isArchived: boolean
   projectName: string
   taskName: string
 }

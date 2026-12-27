@@ -1,7 +1,6 @@
 import type { OAuthSession } from '@atproto/oauth-client-browser'
 import { createAirspace } from 'airspace'
 import { createBrowserOAuth, type BrowserOAuth } from 'airspace/oauth/browser'
-import { toast } from 'vue-sonner'
 
 import { collections, hasVaultScope, spaces } from '~~/shared/atproto/collections'
 import { clientMetadataOptions, FALLBACK_SCOPES } from '~~/shared/atproto/oauth'
@@ -9,7 +8,7 @@ import { clientMetadataOptions, FALLBACK_SCOPES } from '~~/shared/atproto/oauth'
 const RECONNECT_MS = 30 * 1000
 const SCOPE_ERROR_RE = /scope|space declaration|retrieve space/i
 
-export default defineNuxtPlugin(() => {
+export default defineNuxtPlugin((nuxtApp) => {
   if (window.location.hostname === 'localhost') {
     const url = new URL(window.location.href)
     url.hostname = '127.0.0.1'
@@ -21,6 +20,7 @@ export default defineNuxtPlugin(() => {
   const connected = useConnected()
   const online = useOnline()
   const router = useRouter()
+  const toast = useToast()
   const vaultAccess = useVaultAccess()
   const origin = window.location.origin
   const remembered = rememberedIdentity()
@@ -142,7 +142,7 @@ export default defineNuxtPlugin(() => {
     for (const key of [SIGNIN_HANDLE_KEY, SIGNIN_RETRY_KEY, SIGNIN_REDIRECT_KEY]) removeSessionValue(key)
     if (isCallback) {
       history.replaceState(null, '', window.location.pathname)
-      toast('The sign-in with your ATproto account was cancelled or failed. Please try again.')
+      toast.add({ color: 'warning', icon: 'i-lucide-log-in', id: 'sign-in-failed', title: translate('login.failed') })
     }
     if (await isSessionLost(error)) {
       endSession()
@@ -157,6 +157,10 @@ export default defineNuxtPlugin(() => {
     await openProfile(did)
   }
 
+  function translate(key: string) {
+    return (nuxtApp.vueApp.config.globalProperties.$t as (key: string) => string)(key)
+  }
+
   function endSession() {
     const hadUser = Boolean(authUser.value)
     _setAirspace(null)
@@ -164,8 +168,16 @@ export default defineNuxtPlugin(() => {
     connected.value = false
     authUser.value = null
     rememberIdentity(null)
-    if (hadUser) void openProfile(GUEST_PROFILE)
-    if (hadUser) toast('Your session expired. Sign in again to keep saving to your account.')
+    if (!hadUser) return
+
+    void openProfile(GUEST_PROFILE)
+    toast.add({
+      actions: [{ label: translate('common.signIn'), onClick: () => void router.push('/login') }],
+      color: 'warning',
+      icon: 'i-lucide-log-in',
+      id: 'session-expired',
+      title: translate('login.expired'),
+    })
   }
 })
 

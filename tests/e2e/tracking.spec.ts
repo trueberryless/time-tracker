@@ -1,31 +1,118 @@
-import { expect, test } from './fixtures'
+import { createProject, createTask, expect, openExample, test } from './fixtures'
 
-test('a guest tracks time and keeps it after a reload', async ({ page }) => {
+test('tracks time as a guest and keeps the timer running after a reload', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Username').fill('tester')
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  await createProject(page, 'Garden')
+  await createTask(page, 'Water plants')
+  const timer = page.getByRole('region', { name: 'Timer' })
+  await page.getByRole('main').getByRole('button', { name: 'Start timer: Water plants' }).click()
+  await expect(timer.getByRole('timer')).toBeVisible()
 
-  await page.goto('/projects/new')
-  await page.getByLabel('Name', { exact: true }).fill('Garden')
-  await page.getByRole('button', { name: 'Save Project' }).click()
-  await page.getByRole('link', { name: 'Create New Task' }).click()
-  await page.getByLabel('Name', { exact: true }).fill('Water plants')
-  await page.getByRole('button', { name: 'Save Task' }).click()
-
-  await page.getByRole('button', { name: 'Start Tracking: Water plants' }).click()
-  await expect(page.getByRole('timer')).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Stop Tracking: Water plants' }).click()
-  await expect(page.getByRole('timer')).toHaveCount(0)
+  await expect(timer.getByRole('timer')).toBeVisible()
+  await timer.getByRole('button', { name: 'Stop timer: Water plants' }).click()
+  await expect(timer.getByRole('timer')).toHaveCount(0)
+
+  await page.goto('/settings')
+  await timer.getByRole('button', { name: 'Continue with Water plants' }).click()
+  await expect(timer.getByRole('timer')).toBeVisible()
 })
 
-test('the test mode fills the dashboard and can be left again', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Try test data' }).click()
-  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Visits' })).toBeVisible()
+test('switches to another task from anywhere', async ({ page }) => {
+  await openExample(page)
+  await page.goto('/settings')
+  await page.keyboard.press('t')
+  const switcher = page.getByRole('dialog', { name: 'Switch task' })
+  await switcher.getByRole('combobox').or(switcher.getByRole('textbox')).fill('gallery')
+  await switcher.getByRole('option', { name: /Design the gallery/ }).click()
 
-  await page.getByRole('button', { name: 'Exit test mode' }).click()
-  await page.getByRole('button', { name: 'Go back to Sign Up' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign Up' })).toBeVisible()
+  const timer = page.getByRole('region', { name: 'Timer' })
+  await expect(timer.getByRole('button', { name: 'Stop timer: Design the gallery' })).toBeVisible()
+  await page.keyboard.press('s')
+  await expect(timer.getByRole('timer')).toHaveCount(0)
+})
+
+test('adds, edits and deletes a session', async ({ page }) => {
+  await page.goto('/')
+  await createProject(page, 'Garden')
+  await createTask(page, 'Water plants')
+  await page.goto('/sessions')
+  await page.getByRole('button', { name: 'Add session' }).click()
+  const dialog = page.getByRole('dialog', { name: /session/ })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog.getByText('Select a task for this session.')).toBeVisible()
+  await dialog.getByRole('button', { name: /^Task/ }).click()
+  await page.getByRole('option', { name: /Water plants/ }).click()
+  await dialog.getByLabel('Start').fill('08:00')
+  await dialog.getByLabel('End', { exact: true }).fill('09:30')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+
+  const table = page.getByRole('table', { name: 'Sessions' })
+  await expect(table.getByText('1h 30m')).toBeVisible()
+  await table.getByRole('button', { name: /Edit session/ }).click()
+  await dialog.getByLabel('End', { exact: true }).fill('09:00')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(table.getByText('1h', { exact: true })).toBeVisible()
+
+  await table.getByRole('button', { name: /Edit session/ }).click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('Session deleted', { exact: true })).toBeVisible()
+  await expect(table.getByRole('row')).toHaveCount(1)
+})
+
+test('changes the order of tasks with the keyboard', async ({ page }) => {
+  await openExample(page)
+  await page.goto('/projects/test-project-0')
+  const items = page.getByRole('main').getByRole('listitem')
+  await expect(items.first()).toContainText('Build raised beds')
+  await page.getByRole('button', { name: 'Drag to reorder Build raised beds' }).press('ArrowDown')
+  await expect(items.first()).toContainText('Water the plants')
+  await page.reload()
+  await expect(items.first()).toContainText('Water the plants')
+})
+
+test('archives a project and brings it back', async ({ page }) => {
+  await openExample(page)
+  await page.goto('/projects/test-project-0')
+  await page.getByRole('button', { name: 'More actions: Garden' }).click()
+  await page.getByRole('menuitem', { name: 'Archive' }).click()
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Archive' }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: /Start timer/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Unarchive' }).click()
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('button', { name: /Start timer/ })
+      .first(),
+  ).toBeVisible()
+})
+
+test('filters tasks by project from the project page', async ({ page }) => {
+  await openExample(page)
+  await page.goto('/projects/test-project-2')
+  await page.getByRole('link', { name: 'View all' }).click()
+  await expect(page.getByText('2 results')).toBeVisible()
+  await page.getByRole('button', { name: 'Reset' }).click()
+  await expect(page.getByText('8 results')).toBeVisible()
+})
+
+test('moves a session in the calendar with the keyboard', async ({ page }) => {
+  await openExample(page)
+  await page.goto('/sessions')
+  await page.getByRole('tab', { name: 'Month' }).click()
+  const session = page
+    .getByRole('main')
+    .getByRole('button', { name: /flow: / })
+    .first()
+  const before = await session.getAttribute('aria-label')
+  await session.press('Alt+ArrowDown')
+  await expect(page.getByText(before!, { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('main').getByText(/ is now /)).toBeAttached()
+})
+
+test('leaves the example without touching own data', async ({ page }) => {
+  await openExample(page)
+  await page.getByRole('button', { name: 'Leave example' }).click()
+  await expect(page.getByText('No projects yet')).toBeVisible()
 })

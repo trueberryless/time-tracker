@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
+import {
+  type CalendarEvent,
+  getDaySegments,
+  getEventsOnDay,
+  getMonthWeeks,
+  getViewRange,
+  moveEvent,
+  resizeEvent,
+  shiftDate,
+  snapMinutes,
+} from '~/utils/calendar-view'
+
 function createEvent(id: string, start: string, end: string | null): CalendarEvent {
   return {
     color: 'red',
@@ -89,5 +101,27 @@ describe('snapMinutes', () => {
     expect(snapMinutes(7)).toBe(0)
     expect(snapMinutes(8)).toBe(15)
     expect(snapMinutes(-22)).toBe(-15)
+  })
+})
+
+describe('getEventsOnDay', () => {
+  it('lists the sessions of a day in order', () => {
+    const events = [
+      createEvent('late', '2026-09-28T15:00:00', '2026-09-28T16:00:00'),
+      createEvent('early', '2026-09-27T23:00:00', '2026-09-28T01:00:00'),
+      createEvent('other', '2026-09-29T09:00:00', '2026-09-29T10:00:00'),
+    ]
+
+    expect(getEventsOnDay(events, new Date(2026, 8, 28)).map((event) => event.id)).toEqual(['early', 'late'])
+  })
+})
+
+describe('shiftDate', () => {
+  it('moves by the length of the view', () => {
+    const date = new Date(2026, 8, 28)
+
+    expect(shiftDate('day', date, 1)).toEqual(new Date(2026, 8, 29))
+    expect(shiftDate('week', date, -1)).toEqual(new Date(2026, 8, 21))
+    expect(shiftDate('schedule', date, 1)).toEqual(new Date(2026, 9, 28))
   })
 })

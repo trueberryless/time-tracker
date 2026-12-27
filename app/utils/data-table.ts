@@ -1,5 +1,3 @@
-import type { Component } from 'vue'
-
 export const TABLE_BREAKPOINTS = ['mobile', 'sm', 'md', 'lg', 'xl'] as const
 
 export function filterRows<T>(rows: T[], columns: TableColumn<T>[], filters: TableFilters): T[] {
@@ -79,7 +77,6 @@ export interface TableSorting {
 export interface TableColumn<T> {
   accessor?: (row: T) => unknown
   breakpoints: TableBreakpoint[]
-  cellClass?: string
   hideable?: boolean
   id: string
   order?: Partial<Record<TableBreakpoint, number>>
@@ -88,7 +85,7 @@ export interface TableColumn<T> {
 }
 
 export interface FilterOption {
-  icon?: Component
+  icon?: string
   label: string
   value: string
 }

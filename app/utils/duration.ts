@@ -1,64 +1,26 @@
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
 
-export function formatDurationLong(duration: number): string {
-  const { hours, minutes, seconds } = splitDuration(duration)
-  const parts: string[] = []
-
-  if (hours > 0) parts.push(pluralize(hours, 'hour'))
-  if (minutes > 0) parts.push(pluralize(minutes, 'minute'))
-  if (seconds > 0 || parts.length === 0) parts.push(pluralize(seconds, 'second'))
-
-  return parts.join(', ')
-}
-
-export function formatDurationShort(duration: number): string {
-  const { hours, minutes, seconds } = splitDuration(duration)
-  const parts: string[] = []
-
-  if (hours > 0) parts.push(`${hours}h`)
-  if (minutes > 0) parts.push(`${minutes}m`)
-  if (seconds > 0 || parts.length === 0) parts.push(`${seconds}s`)
-
-  return parts.join(' ')
-}
-
-export function formatDurationFitting(duration: number): string {
-  const days = Math.floor(duration / DAY)
+export function formatDuration(duration: number, locale: string, unitDisplay: 'long' | 'narrow' = 'narrow'): string {
   const hours = Math.floor(duration / HOUR)
-  const minutes = Math.floor(duration / MINUTE)
-  const seconds = Math.floor(duration / SECOND)
+  const minutes = Math.floor((duration % HOUR) / MINUTE)
+  const seconds = Math.floor((duration % MINUTE) / SECOND)
+  const parts: [number, string][] = [
+    [hours, 'hour'],
+    [minutes, 'minute'],
+    [hours > 0 ? 0 : seconds, 'second'],
+  ]
+  const shown = parts.filter(([value]) => value > 0)
+  if (shown.length === 0) shown.push([0, 'second'])
 
-  if (days > 0) return `${days}d`
-  if (hours > 0) return `${hours}h`
-  if (minutes > 0) return `${minutes}m`
-  return `${seconds}s`
+  return shown
+    .map(([value, unit]) => new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay }).format(value))
+    .join(unitDisplay === 'long' ? ', ' : ' ')
 }
 
-export function formatDurationDaysOrSecondsLong(duration: number): string {
-  const days = Math.floor(duration / DAY)
-  if (days > 0) return pluralize(days, 'day')
-  return pluralize(Math.floor(duration / SECOND), 'second')
-}
-
-export function formatElapsedSeconds(totalSeconds: number): string {
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-
-  return `${hours > 0 ? `${hours}h ` : ''}${minutes > 0 ? `${minutes}m ` : ''}${seconds}s`
-}
-
-export function pluralize(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
-function splitDuration(duration: number) {
-  return {
-    hours: Math.floor(duration / HOUR),
-    minutes: Math.floor((duration / MINUTE) % 60),
-    seconds: Math.floor((duration / SECOND) % 60),
-  }
+export function formatClock(duration: number): string {
+  const seconds = Math.max(0, Math.floor(duration / SECOND))
+  const parts = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+  return parts.map((part, index) => (index === 0 ? String(part) : String(part).padStart(2, '0'))).join(':')
 }

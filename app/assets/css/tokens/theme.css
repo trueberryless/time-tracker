@@ -1,0 +1,45 @@
+:root {
+  --chart-1: #2f68c5;
+  --chart-2: #b45309;
+  --chart-3: #0f766e;
+  --chart-4: #be185d;
+  --chart-5: #7c3aed;
+  --chart-other: var(--color-neutral-400);
+  --accent-light: #2f68c5;
+  --accent-dark: #5895f7;
+  --accent: var(--accent-light);
+  --accent-contrast: #ffffff;
+  --ui-primary: var(--accent);
+  --ui-bg: white;
+  --ui-bg-muted: var(--color-neutral-50);
+  --ui-border: var(--color-neutral-200);
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--color-neutral-600);
+  --ui-text-dimmed: var(--ui-text-muted);
+  --ui-success: var(--ui-color-success-800);
+  --ui-warning: var(--ui-color-warning-800);
+  --ui-error: var(--ui-color-error-700);
+  --ui-info: var(--ui-color-info-700);
+}
+
+.dark {
+  --chart-1: #6aa3f8;
+  --chart-2: #f0a13a;
+  --chart-3: #34b9a4;
+  --chart-4: #f472b6;
+  --chart-5: #a78bfa;
+  --chart-other: var(--color-neutral-500);
+  --accent: var(--accent-dark);
+  --accent-contrast: #000000;
+  --ui-primary: var(--accent);
+  --ui-bg: #000000;
+  --ui-bg-muted: #0a0a0a;
+  --ui-border: #1a1a1a;
+  --ui-border-accented: var(--ui-color-neutral-500);
+  --ui-text-muted: var(--color-neutral-400);
+  --ui-text-dimmed: var(--ui-text-muted);
+  --ui-success: var(--ui-color-success-400);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-error: var(--ui-color-error-400);
+  --ui-info: var(--ui-color-info-400);
+}
