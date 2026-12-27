@@ -1,5 +1,3 @@
-import tailwindcss from '@tailwindcss/vite'
-
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -35,9 +33,11 @@ export default defineNuxtConfig({
 
   devServer: { host: '127.0.0.1' },
 
-  modules: ['@nuxtjs/color-mode', '@vueuse/nuxt'],
+  modules: ['@nuxt/ui', '@vueuse/nuxt'],
 
   css: ['~/assets/css/main.css'],
+
+  ui: { fonts: false },
 
   components: [
     { path: '~/components/ui', pathPrefix: false },
@@ -53,12 +53,7 @@ export default defineNuxtConfig({
     },
   },
 
-  vite: {
-    plugins: [tailwindcss()],
-  },
-
   colorMode: {
-    classSuffix: '',
     fallback: 'light',
     preference: 'system',
     storageKey: 'theme',

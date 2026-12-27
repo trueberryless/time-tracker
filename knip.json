@@ -1,5 +1,5 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["tests/**/*.test.ts", "tests/e2e/**/*.spec.ts"],
-  "ignoreDependencies": ["@vueuse/core", "vitest-environment-nuxt", "vue-tsc"]
+  "ignoreDependencies": ["@iconify-json/lucide", "@vueuse/core", "vitest-environment-nuxt", "vue-tsc"]
 }
