@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: Be brief. Only comment on problems a real person can run into while using Time Tracker normally, or on problems this pull request makes worse. Skip theoretical failure modes.
+reviews:
+  profile: quiet
+  poem: false
+  in_progress_fortune: false
+  path_instructions:
+    - path: '**'
+      instructions: |
+        Time Tracker is a local-first time tracking app. Each person uses it alone, on one or a few devices. Data lives in the browser and syncs to ATproto.
+
+        Report a problem only if it meets one of these:
+        - A person can trigger it in normal use: starting and stopping timers, clicking, typing, dragging, going offline and back online, or signing in and out.
+        - This pull request introduces it or makes it worse than the base branch.
+
+        Do not report:
+        - Storage writes failing halfway through an operation, such as a full disk, a quota error, or the tab closing between two awaits.
+        - Races between devices that need edits within the same few milliseconds or seconds.
+        - Problems that already exist in the same form in code this pull request does not change.
