@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -25,6 +27,15 @@ const OG_IMAGE_ALT = 'Time Tracker: Track your time, locally or on ATproto.'
 
 const DESCRIPTION = 'Track the time you spend on your projects, locally or on your own ATproto repository.'
 
+function buildCommit(): string {
+  if (process.env.COMMIT_REF) return process.env.COMMIT_REF
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    return ''
+  }
+}
+
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
@@ -39,10 +50,12 @@ export default defineNuxtConfig({
 
   ui: { fonts: false },
 
-  components: [
-    { path: '~/components/ui', pathPrefix: false },
-    { path: '~/components', pathPrefix: true },
-  ],
+  icon: {
+    clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}'] } },
+    customCollections: [{ prefix: 'time-tracker', dir: './app/assets/icons' }],
+  },
+
+  runtimeConfig: { public: { commit: buildCommit() } },
 
   routeRules: {
     '/**': {
@@ -54,9 +67,9 @@ export default defineNuxtConfig({
   },
 
   colorMode: {
-    fallback: 'light',
+    fallback: 'dark',
     preference: 'system',
-    storageKey: 'theme',
+    storageKey: 'time-tracker-color-mode',
   },
 
   app: {
@@ -78,7 +91,7 @@ export default defineNuxtConfig({
         { name: 'twitter:card', content: 'summary_large_image' },
         { name: 'twitter:image', content: OG_IMAGE_URL },
         { name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#020817', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#000000', media: '(prefers-color-scheme: dark)' },
       ],
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
     },

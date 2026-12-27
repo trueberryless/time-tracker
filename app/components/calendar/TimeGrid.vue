@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { format, isSameDay, isToday } from 'date-fns'
+import { isSameDay, isToday } from 'date-fns'
 
 const HOUR_HEIGHT = 48
 const GRID_HEIGHT = HOUR_HEIGHT * 24
@@ -19,6 +19,8 @@ const emit = defineEmits<{
   selectDay: [day: Date]
 }>()
 
+const { getEventLabel } = useEventLabel()
+const { date: formatDate, timeRange } = useFormat()
 const scroller = useTemplateRef<HTMLElement>('scroller')
 const drag = shallowRef<DragState | null>(null)
 
@@ -197,9 +199,9 @@ interface MoveState {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-md border">
+  <div class="border-default overflow-hidden rounded-md border">
     <div
-      class="bg-muted/40 grid border-b"
+      class="bg-muted border-default grid border-b"
       :style="{ gridTemplateColumns: `3.5rem repeat(${days.length}, minmax(0, 1fr))` }"
     >
       <div aria-hidden="true" />
@@ -207,20 +209,18 @@ interface MoveState {
         v-for="column in columns"
         :key="column.day.toISOString()"
         type="button"
-        class="hover:bg-accent focus-visible:ring-ring flex flex-col items-center border-l py-2 text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-inset"
-        :aria-label="`Show ${format(column.day, 'EEEE, MMMM d')} in day view`"
+        class="hover:bg-elevated border-default flex flex-col items-center border-l py-2 text-sm"
+        :aria-label="$t('calendar.showDay', { day: formatDate(column.day, { dateStyle: 'full' }) })"
         @click="emit('selectDay', column.day)"
       >
-        <span class="text-muted-foreground text-xs uppercase">{{ format(column.day, 'EEE') }}</span>
+        <span class="text-muted text-xs uppercase">{{ formatDate(column.day, { weekday: 'short' }) }}</span>
         <span
-          :class="
-            cn(
-              'mt-0.5 flex h-7 w-7 items-center justify-center rounded-full font-semibold',
-              column.isToday && 'bg-primary text-primary-foreground',
-            )
-          "
+          :class="[
+            'mt-0.5 flex h-7 w-7 items-center justify-center rounded-full font-semibold',
+            column.isToday && 'bg-accent',
+          ]"
         >
-          {{ format(column.day, 'd') }}
+          {{ column.day.getDate() }}
         </span>
       </button>
     </div>
@@ -228,8 +228,8 @@ interface MoveState {
       ref="scroller"
       tabindex="0"
       role="region"
-      aria-label="Time grid, scroll to see other hours"
-      class="focus-visible:ring-ring max-h-[36rem] overflow-y-auto overscroll-contain outline-hidden focus-visible:ring-2 focus-visible:ring-inset"
+      :aria-label="$t('calendar.grid')"
+      class="max-h-[36rem] overflow-y-auto overscroll-contain"
     >
       <div
         class="relative grid"
@@ -239,17 +239,17 @@ interface MoveState {
           <span
             v-for="hour in HOURS.slice(1)"
             :key="hour"
-            class="text-muted-foreground absolute right-2 -translate-y-1/2 text-xs"
+            class="text-muted absolute right-2 -translate-y-1/2 text-xs"
             :style="{ top: `${hour * HOUR_HEIGHT}px` }"
           >
-            {{ formatMinutes(hour * 60) }}
+            {{ formatDate(minutesToDate(new Date(2026, 0, 1), hour * 60), { hour: 'numeric' }) }}
           </span>
         </div>
         <div
           v-for="(column, dayIndex) in columns"
           :key="column.day.toISOString()"
           :data-day-index="dayIndex"
-          class="relative cursor-cell touch-pan-y border-l bg-[linear-gradient(to_bottom,hsl(var(--border))_1px,transparent_1px)] bg-size-[100%_48px]"
+          class="border-default relative cursor-cell touch-pan-y border-l bg-[linear-gradient(to_bottom,var(--ui-border)_1px,transparent_1px)] bg-size-[100%_48px]"
           @pointerdown="startCreate($event, dayIndex)"
           @pointermove="updateDrag"
           @pointerup="finishDrag"
@@ -257,7 +257,7 @@ interface MoveState {
         >
           <div
             v-if="createPreview && createPreview.dayIndex === dayIndex"
-            class="border-primary bg-primary/15 pointer-events-none absolute inset-x-1 rounded-md border-2 border-dashed"
+            class="border-accent pointer-events-none absolute inset-x-1 rounded-md border-2 border-dashed bg-(--accent)/15"
             :style="{
               height: `${((createPreview.end - createPreview.start) / MINUTES_PER_DAY) * GRID_HEIGHT}px`,
               top: `${(createPreview.start / MINUTES_PER_DAY) * GRID_HEIGHT}px`,
@@ -271,22 +271,20 @@ interface MoveState {
             :tabindex="0"
             :aria-label="getEventLabel(segment.event)"
             :aria-describedby="segment.event.isReadOnly ? undefined : 'calendar-shortcuts'"
-            :class="
-              cn(
-                'focus-visible:ring-ring absolute overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs shadow-xs outline-hidden select-none focus-visible:z-20 focus-visible:ring-2',
-                segment.event.isReadOnly
-                  ? 'cursor-pointer border-dashed'
-                  : 'cursor-grab touch-none active:cursor-grabbing',
-                segment.event.id === highlightId && 'ring-primary ring-2',
-                drag?.type !== 'create' &&
-                  drag?.moved &&
-                  drag.event.id === segment.event.id &&
-                  'z-30 opacity-80 shadow-lg',
-              )
-            "
+            :class="[
+              'absolute overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs select-none focus-visible:z-20',
+              segment.event.isReadOnly
+                ? 'cursor-pointer border-dashed'
+                : 'cursor-grab touch-none active:cursor-grabbing',
+              segment.event.id === highlightId && 'ring-2 ring-(--accent)',
+              drag?.type !== 'create' &&
+                drag?.moved &&
+                drag.event.id === segment.event.id &&
+                'z-30 opacity-80 shadow-lg',
+            ]"
             :style="{
               ...getSegmentStyle(segment),
-              background: `color-mix(in oklab, ${segment.event.color} 18%, hsl(var(--background)))`,
+              background: `color-mix(in oklab, ${segment.event.color} 18%, var(--ui-bg))`,
               borderLeftColor: segment.event.color,
             }"
             @pointerdown="startMove($event, segment.event, dayIndex, 'move')"
@@ -297,7 +295,7 @@ interface MoveState {
           >
             <p class="truncate font-medium">{{ segment.event.taskName }}</p>
             <p class="truncate">{{ segment.event.projectName }}</p>
-            <p class="truncate">{{ formatEventTimes(segment.event) }}</p>
+            <p class="truncate">{{ timeRange(segment.event.start, segment.event.end) }}</p>
             <div
               v-if="!segment.event.isReadOnly && segment.event.end && !segment.continuesAfter"
               class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
@@ -307,11 +305,11 @@ interface MoveState {
           </div>
           <div
             v-if="column.isToday"
-            class="bg-destructive pointer-events-none absolute inset-x-0 z-10 h-0.5"
+            class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-(--ui-error)"
             :style="{ top: `${(nowMinute / MINUTES_PER_DAY) * GRID_HEIGHT}px` }"
             aria-hidden="true"
           >
-            <span class="bg-destructive absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full" />
+            <span class="absolute -top-1 -left-1 h-2.5 w-2.5 rounded-full bg-(--ui-error)" />
           </div>
         </div>
       </div>

@@ -74,7 +74,7 @@ function trackPointer(event: PointerEvent) {
 <template>
   <figure
     ref="container"
-    :class="cn('relative m-0 flex w-full justify-center text-xs')"
+    :class="['relative m-0 flex w-full justify-center text-xs']"
     :style="fixedHeight ? { height: `${fixedHeight}px` } : { aspectRatio: aspect }"
   >
     <svg
@@ -94,7 +94,7 @@ function trackPointer(event: PointerEvent) {
           :x2="plot.left + plot.width"
           :y1="plot.bottom - (tick / yMax) * plot.height"
           :y2="plot.bottom - (tick / yMax) * plot.height"
-          class="stroke-border/50"
+          class="stroke-(--ui-border)"
           stroke-dasharray="0"
         />
       </g>
@@ -106,7 +106,7 @@ function trackPointer(event: PointerEvent) {
           :y="bar.y + 20"
           text-anchor="middle"
           dominant-baseline="hanging"
-          class="fill-primary-foreground max-md:hidden"
+          class="fill-(--ui-bg) max-md:hidden"
           font-size="12"
           font-weight="700"
         >
@@ -118,7 +118,7 @@ function trackPointer(event: PointerEvent) {
           :y="plot.bottom + TICK_OFFSET"
           text-anchor="middle"
           dominant-baseline="hanging"
-          class="fill-muted-foreground"
+          class="fill-(--ui-text-muted)"
         >
           {{ bar.shortLabel ?? bar.label }}
         </text>
@@ -132,7 +132,7 @@ function trackPointer(event: PointerEvent) {
         </caption>
         <thead>
           <tr>
-            <th scope="col">Label</th>
+            <th scope="col">{{ $t('charts.label') }}</th>
             <th scope="col">{{ seriesLabel }}</th>
           </tr>
         </thead>

@@ -1,177 +1,205 @@
 <script setup lang="ts">
-import { Bell, Book, ClipboardCheck, History, Terminal, Workflow } from '@lucide/vue'
-import { addWeeks } from 'date-fns'
-import { toast } from 'vue-sonner'
+import { subWeeks } from 'date-fns'
+import { useI18n } from 'vue-i18n'
 
-const NOTIFICATIONS_READ_KEY = 'notificationsRead'
+const RECENT_COUNT = 6
 
-useHead({ title: 'Dashboard · Time Tracker' })
+const { t } = useI18n()
+useHead(() => ({ title: `${t('nav.dashboard')} · Time Tracker` }))
 
-const { user } = useTracker()
+const { isAccount, loaded, user } = useTracker()
+const { date, duration, message, percent, relative, timeRange } = useFormat()
 const { exportCsv } = useBackup()
-const dateRange = ref<DateRange | undefined>({ from: addWeeks(new Date(), -6), to: new Date() })
-const rangePicker = useTemplateRef<{ focus: () => void }>('rangePicker')
-const notificationsRead = ref(false)
+const { visited } = useVisited()
+const { openProject } = useEditor()
+const now = useNowMinute()
+const dateRange = shallowRef<DateRange | undefined>({ from: subWeeks(new Date(), 6), to: new Date() })
 
-onMounted(() => {
-  notificationsRead.value = readSessionFlag(NOTIFICATIONS_READ_KEY)
-})
-
-const hasRange = computed(() => Boolean(dateRange.value?.from))
-const range = computed(() => (hasRange.value ? dateRange.value : undefined))
-const hasNotifications = computed(() => (user.value ? shouldShowExportNotification(user.value) : false))
-const lastWorkingDate = computed(() => {
-  if (!user.value) return new Date(Number.NaN)
-  return getMostRecentSessionDateOfUser(user.value, dateRange.value?.to ? dateRange.value : undefined)
-})
-
+const isNew = computed(() => !isAccount.value && user.value?.projects.length === 0)
 const stats = computed(() => {
   if (!user.value) return null
+  const time = now.value.getTime()
   return {
-    projectInfo: getProjectDurationInfoText(user.value, range.value),
-    projectName: getProjectWithMostDuration(user.value, range.value)?.name,
-    smoothShare: getSmoothWorkingShare(user.value, range.value),
-    taskInfo: getTaskDurationInfoText(user.value, range.value),
-    taskName: getTaskWithMostDuration(user.value, range.value)?.name,
-    workingTime: formatDurationShort(getWorkingTime(user.value, range.value)),
+    lastWork: getLastWorkDate(user.value, dateRange.value),
+    project: getTopProject(user.value, dateRange.value, time),
+    smoothShare: getSmoothShare(user.value, dateRange.value, time),
+    task: getTopTask(user.value, dateRange.value, time),
+    workingTime: getWorkingTime(user.value, dateRange.value, undefined, time),
   }
 })
+const contexts = computed(() =>
+  (user.value ? getSessionContexts(user.value) : []).filter(
+    ({ session }) => !dateRange.value || isSessionInDateRange(session, dateRange.value),
+  ),
+)
+const recentSessions = computed(() =>
+  contexts.value.toSorted((a, b) => b.session.start.getTime() - a.session.start.getTime()),
+)
+const recentTasks = computed(() => [
+  ...new Map(recentSessions.value.map(({ project, task }) => [task.id, { project, task }])).values(),
+])
+const slices = computed(() => (user.value ? getTasksPerProject(user.value, dateRange.value, t('charts.other')) : []))
+const flowSeries = computed(() =>
+  user.value ? getFlowPerPriority(user.value, dateRange.value, (priority) => t(`priority.${priority}`)) : [],
+)
+const mainFlow = computed(() => getMainFlow(flowSeries.value))
 
-function downloadRange() {
-  if (!dateRange.value?.from) {
-    toast('Please select a date range first')
-    rangePicker.value?.focus()
-    return
-  }
-  exportCsv(dateRange.value)
-}
-
-function markNotificationsRead(value: string | number) {
-  if (value !== 'notifications') return
-  notificationsRead.value = true
-  writeSessionValue(NOTIFICATIONS_READ_KEY, 'true')
+function getLeadText(lead: number | null | undefined) {
+  if (lead === undefined) return undefined
+  return lead === null ? t('dashboard.noOther') : t('dashboard.lead', { percent: percent(lead) })
 }
 </script>
 
 <template>
-  <LoadingAlert v-if="!user || !stats" />
-  <PageContainer v-else>
-    <div class="flex-1 space-y-4">
-      <div class="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-        <h1 class="text-4xl font-bold tracking-tight">Dashboard</h1>
-        <div class="max-xs:space-y-4 xs:flex-row xs:items-center xs:space-x-2 flex flex-col items-start">
-          <DashboardDateRangePicker ref="rangePicker" v-model="dateRange" />
-          <Button :disabled="!hasRange" @click="downloadRange">Download</Button>
+  <ClientOnly>
+    <WelcomeLanding v-if="loaded && isNew && !visited" />
+    <PageSkeleton v-else-if="!loaded || !user || !stats" />
+    <div v-else class="space-y-6">
+      <PageHeader :title="$t('nav.dashboard')">
+        <template v-if="user.projects.length">
+          <DashboardDateRangePicker v-model="dateRange" />
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-file-spreadsheet"
+            :aria-label="$t('dashboard.exportCsv')"
+            :title="$t('dashboard.exportCsv')"
+            @click="exportCsv(dateRange ?? {})"
+          />
+        </template>
+      </PageHeader>
+      <DashboardNotices />
+
+      <EmptyState
+        v-if="user.projects.length === 0"
+        icon="i-lucide-folder-plus"
+        :title="$t('projects.emptyTitle')"
+        :description="$t('projects.emptyBody')"
+      >
+        <UButton :label="$t('projects.new')" icon="i-lucide-plus" @click="openProject()" />
+      </EmptyState>
+
+      <template v-else>
+        <dl class="stats">
+          <StatCard
+            icon="i-lucide-clock"
+            :label="$t('dashboard.workingTime')"
+            :hint="stats.workingTime ? $t('dashboard.smoothShare', { percent: percent(stats.smoothShare) }) : undefined"
+          >
+            {{ duration(stats.workingTime) }}
+          </StatCard>
+          <StatCard icon="i-lucide-folder" :label="$t('dashboard.topProject')" :hint="getLeadText(stats.project?.lead)">
+            {{ stats.project?.item.name ?? '–' }}
+          </StatCard>
+          <StatCard icon="i-lucide-list-checks" :label="$t('dashboard.topTask')" :hint="getLeadText(stats.task?.lead)">
+            {{ stats.task?.item.name ?? '–' }}
+          </StatCard>
+          <StatCard
+            icon="i-lucide-history"
+            :label="$t('dashboard.lastWork')"
+            :hint="stats.lastWork ? relative(stats.lastWork, now.getTime()) : undefined"
+          >
+            {{ stats.lastWork ? date(stats.lastWork) : '–' }}
+          </StatCard>
+        </dl>
+
+        <div class="grid gap-6 lg:grid-cols-2">
+          <section class="panel">
+            <h2 class="text-highlighted font-semibold">{{ $t('dashboard.recentTasks') }}</h2>
+            <p class="text-muted text-sm">{{ message({ count: recentTasks.length, key: 'dashboard.taskCount' }) }}</p>
+            <ul class="divide-default mt-2 divide-y" role="list">
+              <li v-for="{ project, task } in recentTasks.slice(0, RECENT_COUNT)" :key="task.id" class="work-row">
+                <NuxtLink :to="`/tasks/${task.id}`" class="group min-w-0 flex-1 rounded-sm">
+                  <span class="text-highlighted group-hover:text-accent block truncate font-medium">{{
+                    task.name
+                  }}</span>
+                  <span class="text-muted block truncate text-sm"
+                    >{{ project.name }} · {{ $t(`status.${task.status}`) }}</span
+                  >
+                </NuxtLink>
+                <TaskTimerButton v-if="!project.archivedAt" :task="task" />
+              </li>
+            </ul>
+            <p v-if="recentTasks.length === 0" class="text-muted py-6 text-center text-sm">
+              {{ $t('dashboard.empty') }}
+            </p>
+          </section>
+
+          <section class="panel">
+            <h2 class="text-highlighted font-semibold">{{ $t('dashboard.recentSessions') }}</h2>
+            <p class="text-muted text-sm">{{ message({ count: contexts.length, key: 'dashboard.sessionCount' }) }}</p>
+            <ul class="divide-default mt-2 divide-y" role="list">
+              <li v-for="{ project, session, task } in recentSessions.slice(0, RECENT_COUNT)" :key="session.id">
+                <NuxtLink :to="`/sessions/${session.id}`" class="work-row group rounded-sm">
+                  <span class="min-w-0 flex-1">
+                    <span class="text-highlighted group-hover:text-accent block truncate font-medium">{{
+                      task.name
+                    }}</span>
+                    <span class="text-muted block truncate text-sm">
+                      {{ date(session.start, { day: 'numeric', month: 'short' }) }},
+                      {{ timeRange(session.start, session.end) }}
+                      <span class="sr-only">{{ project.name }}</span>
+                    </span>
+                  </span>
+                  <UIcon
+                    :name="FLOW_ICONS[session.flow]"
+                    class="text-muted size-4 shrink-0"
+                    :aria-label="$t(`flow.${session.flow}`)"
+                  />
+                  <span class="text-highlighted text-sm font-medium tabular-nums">
+                    {{ duration(getSessionDuration(session, now.getTime())) }}
+                  </span>
+                </NuxtLink>
+              </li>
+            </ul>
+            <p v-if="contexts.length === 0" class="text-muted py-6 text-center text-sm">{{ $t('dashboard.empty') }}</p>
+          </section>
+
+          <section class="panel flex flex-col gap-4">
+            <div>
+              <h2 class="text-highlighted font-semibold">{{ $t('charts.tasksPerProject') }}</h2>
+              <p class="text-muted text-sm">
+                {{
+                  slices[0]
+                    ? $t('charts.mostTasks', { count: slices[0].value, name: slices[0].label })
+                    : $t('charts.noData')
+                }}
+              </p>
+            </div>
+            <ChartDonut
+              :data="slices"
+              :center-value="String(slices.reduce((sum, slice) => sum + slice.value, 0))"
+              :center-label="$t('charts.tasks')"
+              :title="$t('charts.tasksPerProject')"
+              class="w-full max-w-72"
+            />
+            <ChartLegend :items="slices" />
+          </section>
+
+          <section class="panel flex flex-col gap-4">
+            <div>
+              <h2 class="text-highlighted font-semibold">{{ $t('charts.flowPerPriority') }}</h2>
+              <p class="text-muted text-sm">
+                {{
+                  mainFlow
+                    ? $t('charts.flowShare', { flow: $t(`flow.${mainFlow.flow}`), percent: percent(mainFlow.share) })
+                    : $t('charts.noData')
+                }}
+              </p>
+            </div>
+            <ChartRadar
+              :axes="FLOWS.map((flow) => $t(`flow.${flow}`))"
+              :series="flowSeries"
+              :title="$t('charts.flowPerPriority')"
+              class="w-full max-w-72"
+            />
+            <ChartLegend :items="flowSeries" />
+          </section>
         </div>
-      </div>
-      <Tabs default-value="overview" class="space-y-4" @update:model-value="markNotificationsRead">
-        <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="notifications">
-            <div class="flex items-center space-x-2">
-              <span>Notifications</span>
-              <template v-if="hasNotifications">
-                <Bell :class="cn('h-4 w-4', !notificationsRead && 'text-primary-text')" aria-hidden="true" />
-                <span class="sr-only">(new)</span>
-              </template>
-            </div>
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview" class="mt-0 space-y-4">
-          <div class="space-y-4">
-            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              <Card>
-                <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle as="h2" class="text-primary-text text-sm font-medium">Working Time</CardTitle>
-                  <Workflow class="text-muted-foreground h-4 w-4" aria-hidden="true" />
-                </CardHeader>
-                <CardContent>
-                  <div class="text-2xl font-bold">{{ stats.workingTime }}</div>
-                  <p class="text-muted-foreground text-xs">{{ stats.smoothShare }}% working really smooth</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle as="h2" class="text-primary-text text-sm font-medium">Most common project</CardTitle>
-                  <Book class="text-muted-foreground h-4 w-4" aria-hidden="true" />
-                </CardHeader>
-                <CardContent>
-                  <div class="text-2xl font-bold">{{ stats.projectName }}</div>
-                  <p class="text-muted-foreground text-xs">{{ stats.projectInfo }}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle as="h2" class="text-primary-text text-sm font-medium">Most common task</CardTitle>
-                  <ClipboardCheck class="text-muted-foreground h-4 w-4" aria-hidden="true" />
-                </CardHeader>
-                <CardContent>
-                  <div class="text-2xl font-bold">{{ stats.taskName }}</div>
-                  <p class="text-muted-foreground text-xs">{{ stats.taskInfo }}</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader class="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle as="h2" class="text-primary-text text-sm font-medium">
-                    Last time working {{ dateRange?.to ? 'in given interval' : '' }}
-                  </CardTitle>
-                  <History class="text-muted-foreground h-4 w-4" aria-hidden="true" />
-                </CardHeader>
-                <CardContent>
-                  <div class="text-2xl font-bold">{{ formatNiceDate(lastWorkingDate) }}</div>
-                  <p class="text-muted-foreground text-xs">{{ formatDateToDistanceFromNow(lastWorkingDate) }}</p>
-                </CardContent>
-              </Card>
-            </div>
-            <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-6 xl:grid-cols-7">
-              <DashboardTaskAmountChart :date-range="range" class="order-1 lg:col-span-2" />
-              <Card class="order-2 overflow-hidden md:col-span-2 md:max-lg:order-3 lg:col-span-4 xl:col-span-3">
-                <CardHeader>
-                  <CardTitle as="h2">Recent Tasks</CardTitle>
-                  <CardDescription>{{ getRecentTasksInfoText(user, range) }}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <DashboardRecentTasks :date-range="range" :limit="6" />
-                </CardContent>
-              </Card>
-              <DashboardFlowRadarChart
-                :date-range="range"
-                class="order-3 md:order-2 lg:order-4 lg:col-span-2 xl:order-3"
-              />
-              <Card class="order-4 overflow-hidden md:col-span-2 lg:col-span-4 lg:max-xl:order-3 xl:col-span-3">
-                <CardHeader>
-                  <CardTitle as="h2">Recent Sessions</CardTitle>
-                  <CardDescription>{{ getRecentSessionsInfoText(user, range) }}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <DashboardRecentSessions :date-range="range" />
-                </CardContent>
-              </Card>
-              <DashboardVisitsChart class="order-5 md:col-span-2 lg:col-span-6 xl:col-span-4" />
-            </div>
-          </div>
-        </TabsContent>
-        <TabsContent value="notifications" class="mt-0 space-y-4">
-          <Card v-if="!hasNotifications" class="col-span-4 lg:col-span-3">
-            <CardHeader>
-              <CardTitle as="h2">Feels lonely here</CardTitle>
-              <CardDescription>
-                You have no notifications. If you had notifications, there would be a
-                <Bell class="inline-block h-4 w-4" aria-label="bell" />
-                icon right next to the &quot;Notifications&quot; tab.
-              </CardDescription>
-            </CardHeader>
-          </Card>
-          <Alert v-if="hasNotifications" class="mb-12">
-            <Terminal class="h-4 w-4" aria-hidden="true" />
-            <AlertTitle>Notification!</AlertTitle>
-            <AlertDescription>
-              We recommend exporting your data regularly. Head to Settings → Data Management to export your data now.
-              Stay safe!
-            </AlertDescription>
-          </Alert>
-        </TabsContent>
-      </Tabs>
+
+        <DashboardVisitsPanel v-if="user.settings.recordVisits || user.visits.length" :user="user" />
+      </template>
     </div>
-  </PageContainer>
+    <template #fallback><PageSkeleton /></template>
+  </ClientOnly>
 </template>

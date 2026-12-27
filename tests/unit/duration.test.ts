@@ -1,34 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDurationFitting, formatDurationLong, formatDurationShort, formatElapsedSeconds } from '~/utils/duration'
+import { formatClock, formatDuration } from '~/utils/duration'
 
-describe('formatDurationLong', () => {
-  it('lists the non-zero components', () => {
-    expect(formatDurationLong(0)).toBe('0 seconds')
-    expect(formatDurationLong(1000)).toBe('1 second')
-    expect(formatDurationLong(3_661_000)).toBe('1 hour, 1 minute, 1 second')
-    expect(formatDurationLong(7_200_000)).toBe('2 hours')
+describe('formatDuration', () => {
+  it('shows the two largest units', () => {
+    expect(formatDuration(0, 'en')).toBe('0s')
+    expect(formatDuration(62_000, 'en')).toBe('1m 2s')
+    expect(formatDuration(3_723_000, 'en')).toBe('1h 2m')
+  })
+
+  it('writes units out in the language of the interface', () => {
+    expect(formatDuration(7_260_000, 'en', 'long')).toBe('2 hours, 1 minute')
+    expect(formatDuration(7_260_000, 'de', 'long')).toBe('2 Stunden, 1 Minute')
   })
 })
 
-describe('formatDurationShort', () => {
-  it('uses short units', () => {
-    expect(formatDurationShort(0)).toBe('0s')
-    expect(formatDurationShort(3_723_000)).toBe('1h 2m 3s')
-  })
-})
-
-describe('formatDurationFitting', () => {
-  it('picks the largest unit', () => {
-    expect(formatDurationFitting(59_000)).toBe('59s')
-    expect(formatDurationFitting(3_600_000)).toBe('1h')
-    expect(formatDurationFitting(172_800_000)).toBe('2d')
-  })
-})
-
-describe('formatElapsedSeconds', () => {
-  it('omits empty leading units', () => {
-    expect(formatElapsedSeconds(5)).toBe('5s')
-    expect(formatElapsedSeconds(3725)).toBe('1h 2m 5s')
+describe('formatClock', () => {
+  it('counts like a stopwatch', () => {
+    expect(formatClock(5_000)).toBe('0:00:05')
+    expect(formatClock(3_725_000)).toBe('1:02:05')
+    expect(formatClock(-1)).toBe('0:00:00')
   })
 })

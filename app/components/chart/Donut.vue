@@ -41,7 +41,7 @@ function trackPointer(event: PointerEvent, index: number) {
 </script>
 
 <template>
-  <figure ref="container" class="relative m-0 mx-auto flex aspect-square max-h-[400px] justify-center text-xs">
+  <figure ref="container" class="relative m-0 mx-auto flex aspect-square max-h-72 justify-center text-xs">
     <svg v-if="width > 0" :width="width" :height="height" aria-hidden="true" @pointerleave="hovered = null">
       <path
         v-for="sector in sectors"
@@ -51,8 +51,10 @@ function trackPointer(event: PointerEvent, index: number) {
         @pointermove="trackPointer($event, sector.index)"
       />
       <text :x="geometry.cx" :y="geometry.cy" text-anchor="middle" dominant-baseline="middle">
-        <tspan :x="geometry.cx" :y="geometry.cy" class="fill-foreground text-3xl font-bold">{{ centerValue }}</tspan>
-        <tspan :x="geometry.cx" :y="geometry.cy + 24" class="fill-muted-foreground">{{ centerLabel }}</tspan>
+        <tspan :x="geometry.cx" :y="geometry.cy" class="fill-(--ui-text-highlighted) text-3xl font-bold">{{
+          centerValue
+        }}</tspan>
+        <tspan :x="geometry.cx" :y="geometry.cy + 24" class="fill-(--ui-text-muted)">{{ centerLabel }}</tspan>
       </text>
     </svg>
     <ChartTooltip v-if="tooltipItems.length" :items="tooltipItems" :x="pointer.x" :y="pointer.y" />
@@ -63,7 +65,7 @@ function trackPointer(event: PointerEvent, index: number) {
         </caption>
         <thead>
           <tr>
-            <th scope="col">Name</th>
+            <th scope="col">{{ $t('fields.name') }}</th>
             <th scope="col">{{ centerLabel }}</th>
           </tr>
         </thead>

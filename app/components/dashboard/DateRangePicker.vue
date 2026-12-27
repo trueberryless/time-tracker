@@ -1,52 +1,64 @@
 <script setup lang="ts">
 import type { DateValue } from '@internationalized/date'
-import { CalendarIcon } from '@lucide/vue'
-import { addMonths, format } from 'date-fns'
+import { subMonths, subWeeks } from 'date-fns'
+import { useI18n } from 'vue-i18n'
 
-const model = defineModel<DateRange | undefined>()
-const trigger = useTemplateRef<{ $el: HTMLElement }>('trigger')
-const placeholder = shallowRef<DateValue>(
-  dateToCalendarDate(addMonths(model.value?.to ?? model.value?.from ?? new Date(), -1)),
-)
+const model = defineModel<DateRange | undefined>({ required: true })
+const { t } = useI18n()
+const { range } = useFormat()
+const isWide = useMediaQuery('(min-width: 640px)')
+const open = ref(false)
 
-const label = computed(() => {
-  const { from, to } = model.value ?? {}
-  if (!from) return null
-  return to ? `${format(from, 'LLL dd, y')} - ${format(to, 'LLL dd, y')}` : format(from, 'LLL dd, y')
+const presets = computed(() => [
+  { from: subWeeks(new Date(), 1), label: t('dashboard.presets.week') },
+  { from: subWeeks(new Date(), 6), label: t('dashboard.presets.sixWeeks') },
+  { from: subMonths(new Date(), 12), label: t('dashboard.presets.year') },
+  { from: undefined, label: t('dashboard.allTime') },
+])
+const calendarRange = computed({
+  get: () => ({
+    end: model.value?.to ? dateToCalendarDate(model.value.to) : undefined,
+    start: model.value?.from ? dateToCalendarDate(model.value.from) : undefined,
+  }),
+  set: (value: { end?: DateValue; start?: DateValue } | null) => {
+    if (!value?.start) return
+    model.value = {
+      from: calendarDateToDate(value.start),
+      to: value.end ? calendarDateToDate(value.end) : undefined,
+    }
+  },
 })
 
-function focus() {
-  trigger.value?.$el.focus()
+function choose(from: Date | undefined) {
+  model.value = from ? { from, to: new Date() } : undefined
+  open.value = false
 }
-
-defineExpose({ focus })
 </script>
 
 <template>
-  <div class="grid gap-2">
-    <Popover>
-      <PopoverTrigger as-child>
-        <Button
-          id="date"
-          ref="trigger"
-          variant="outline"
-          :aria-label="label ? `Date range: ${label}` : 'Pick a date range'"
-          :class="
-            cn(
-              'w-[260px] justify-start text-left font-normal',
-              !model && 'text-muted-foreground',
-              'focus:ring-ring focus:ring-offset-background focus:ring-2 focus:ring-offset-2 focus:outline-hidden',
-            )
-          "
-        >
-          <CalendarIcon class="mr-2 h-4 w-4" aria-hidden="true" />
-          <span v-if="label">{{ label }}</span>
-          <span v-else>Pick a date</span>
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent class="w-auto p-0" align="end">
-        <RangeCalendar v-model="model" v-model:placeholder="placeholder" :number-of-months="2" />
-      </PopoverContent>
-    </Popover>
-  </div>
+  <UPopover v-model:open="open" :content="{ align: 'end' }">
+    <UButton
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-calendar"
+      :label="range(model)"
+      :aria-label="`${$t('dashboard.range')}: ${range(model)}`"
+    />
+    <template #content>
+      <div class="flex flex-col gap-2 p-2 sm:flex-row">
+        <div class="flex flex-wrap gap-1 sm:flex-col">
+          <UButton
+            v-for="preset in presets"
+            :key="preset.label"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :label="preset.label"
+            @click="choose(preset.from)"
+          />
+        </div>
+        <UCalendar v-model="calendarRange" range :number-of-months="isWide ? 2 : 1" :week-starts-on="1" />
+      </div>
+    </template>
+  </UPopover>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { differenceInCalendarDays, format, isSameMonth, isToday } from 'date-fns'
+import { differenceInCalendarDays, isSameMonth, isToday } from 'date-fns'
 
 const MAX_VISIBLE = 3
 const DRAG_THRESHOLD = 4
@@ -17,9 +17,11 @@ const emit = defineEmits<{
   selectDay: [day: Date]
 }>()
 
+const { getEventLabel } = useEventLabel()
+const { date: formatDate, time } = useFormat()
 const drag = shallowRef<DragState | null>(null)
 const weeks = computed(() => getMonthWeeks(date))
-const weekdays = computed(() => weeks.value[0]?.map((day) => format(day, 'EEE')) ?? [])
+const weekdays = computed(() => weeks.value[0]?.map((day) => formatDate(day, { weekday: 'short' })) ?? [])
 
 function getCellEvents(day: Date) {
   return getEventsOnDay(events, day, now)
@@ -98,9 +100,9 @@ interface DragState {
 </script>
 
 <template>
-  <div class="overflow-hidden rounded-md border">
-    <div class="bg-muted/40 grid grid-cols-7 border-b" aria-hidden="true">
-      <div v-for="weekday in weekdays" :key="weekday" class="text-muted-foreground py-2 text-center text-xs uppercase">
+  <div class="border-default overflow-hidden rounded-md border">
+    <div class="bg-muted border-default grid grid-cols-7 border-b" aria-hidden="true">
+      <div v-for="weekday in weekdays" :key="weekday" class="text-muted py-2 text-center text-xs uppercase">
         {{ weekday }}
       </div>
     </div>
@@ -110,28 +112,24 @@ interface DragState {
           v-for="day in week"
           :key="day.toISOString()"
           :data-date="day.toISOString()"
-          :class="
-            cn(
-              'relative min-h-24 cursor-cell border-t border-l p-1 first:border-l-0 sm:min-h-28 [&:nth-child(7n+1)]:border-l-0',
-              !isSameMonth(day, date) && 'bg-muted/40',
-              drag?.moved && drag.targetDay.toDateString() === day.toDateString() && 'bg-accent',
-            )
-          "
+          :class="[
+            'border-default border-default relative min-h-24 cursor-cell border-t border-l p-1 first:border-l-0 sm:min-h-28 [&:nth-child(7n+1)]:border-l-0',
+            !isSameMonth(day, date) && 'bg-muted',
+            drag?.moved && drag.targetDay.toDateString() === day.toDateString() && 'bg-elevated',
+          ]"
           @pointerup="createOnDay($event, day)"
         >
           <button
             type="button"
-            :class="
-              cn(
-                'hover:bg-accent focus-visible:ring-ring mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs outline-hidden focus-visible:ring-2',
-                isToday(day) && 'bg-primary text-primary-foreground hover:bg-primary/90',
-                !isSameMonth(day, date) && !isToday(day) && 'text-muted-foreground',
-              )
-            "
-            :aria-label="`Show ${format(day, 'EEEE, MMMM d')} in day view`"
+            :class="[
+              'hover:bg-elevated mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs',
+              isToday(day) && 'bg-accent',
+              !isSameMonth(day, date) && !isToday(day) && 'text-muted',
+            ]"
+            :aria-label="$t('calendar.showDay', { day: formatDate(day, { dateStyle: 'full' }) })"
             @click="emit('selectDay', day)"
           >
-            {{ format(day, 'd') }}
+            {{ day.getDate() }}
           </button>
           <ul class="space-y-0.5">
             <li v-for="calendarEvent in getCellEvents(day).slice(0, MAX_VISIBLE)" :key="calendarEvent.id">
@@ -140,15 +138,13 @@ interface DragState {
                 tabindex="0"
                 :aria-label="getEventLabel(calendarEvent)"
                 :aria-describedby="calendarEvent.isReadOnly ? undefined : 'calendar-shortcuts'"
-                :class="
-                  cn(
-                    'focus-visible:ring-ring flex min-h-6 items-center gap-1 truncate rounded-sm border-l-4 px-1 py-0.5 text-xs outline-hidden select-none focus-visible:ring-2',
-                    calendarEvent.isReadOnly ? 'cursor-pointer border-dashed' : 'cursor-grab touch-none',
-                    calendarEvent.id === highlightId && 'ring-primary ring-2',
-                  )
-                "
+                :class="[
+                  'flex min-h-6 items-center gap-1 truncate rounded-sm border-l-4 px-1 py-0.5 text-xs select-none',
+                  calendarEvent.isReadOnly ? 'cursor-pointer border-dashed' : 'cursor-grab touch-none',
+                  calendarEvent.id === highlightId && 'ring-2 ring-(--accent)',
+                ]"
                 :style="{
-                  background: `color-mix(in oklab, ${calendarEvent.color} 18%, hsl(var(--background)))`,
+                  background: `color-mix(in oklab, ${calendarEvent.color} 18%, var(--ui-bg))`,
                   borderLeftColor: calendarEvent.color,
                 }"
                 @pointerdown="startDrag($event, calendarEvent, day)"
@@ -157,7 +153,7 @@ interface DragState {
                 @pointercancel="drag = null"
                 @keydown="handleKeydown($event, calendarEvent)"
               >
-                <span class="hidden shrink-0 sm:inline">{{ format(calendarEvent.start, 'h:mmaaaaa') }}</span>
+                <span class="hidden shrink-0 sm:inline">{{ time(calendarEvent.start) }}</span>
                 <span class="truncate font-medium">{{ calendarEvent.taskName }}</span>
               </div>
             </li>
@@ -165,10 +161,10 @@ interface DragState {
           <button
             v-if="getCellEvents(day).length > MAX_VISIBLE"
             type="button"
-            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-0.5 min-h-6 rounded-sm px-1 text-xs outline-hidden focus-visible:ring-2"
+            class="text-muted hover:text-highlighted mt-0.5 min-h-6 rounded-sm px-1 text-xs"
             @click="emit('selectDay', day)"
           >
-            +{{ getCellEvents(day).length - MAX_VISIBLE }} more
+            {{ $t('calendar.more', { count: getCellEvents(day).length - MAX_VISIBLE }) }}
           </button>
         </div>
       </template>

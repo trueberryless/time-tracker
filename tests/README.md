@@ -25,7 +25,7 @@ pnpm check:all         # every static check plus the coverage run
 
 `.github/workflows/ci.yaml` runs four jobs on every pull request, on `main` and in the merge queue. The `CI` job at the end needs all of them, so it is the only one to require in branch protection.
 
-- Static checks: oxlint, oxfmt, knip, typecheck (including `tests/`) and a production build.
+- Static checks: oxlint, oxfmt, knip, typecheck (including `tests/`), `i18n:check`, `translations:check` and a production build.
 - Unit and integration tests with coverage. The summary is on the run page and the HTML report is an artifact.
 - End-to-end tests against the production build. Traces and screenshots are uploaded when they fail.
 
@@ -49,7 +49,7 @@ Vue components and pages are not in the number. They are covered by the end-to-e
 - `tests/support/airspace.ts`: in-memory public and private storage that rejects the same writes a PDS does.
 - `tests/support/reset.ts`: import it to start every test with empty databases.
 - `tests/support/user.ts`: `createTestStore()` returns one project with two tasks, two sessions and a visit, `createTestUser()` the same as the app shows it.
-- `tests/e2e/fixtures.ts`: the `test` every spec imports, which blocks the network.
+- `tests/e2e/fixtures.ts`: the `test` every spec imports, which blocks the network and waits for hydration. `openExample()` opens the example data, `createProject()` and `createTask()` add own data.
 
 ## Adding a test
 

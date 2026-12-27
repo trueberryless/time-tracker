@@ -52,7 +52,7 @@ function trackPointer(event: PointerEvent) {
 </script>
 
 <template>
-  <figure ref="container" class="relative m-0 mx-auto flex aspect-square max-h-[400px] justify-center text-xs">
+  <figure ref="container" class="relative m-0 mx-auto flex aspect-square max-h-72 justify-center text-xs">
     <svg
       v-if="width > 0"
       :width="width"
@@ -62,7 +62,7 @@ function trackPointer(event: PointerEvent) {
       @pointermove="trackPointer"
       @pointerleave="hovered = null"
     >
-      <g class="stroke-border" fill="none">
+      <g class="stroke-(--ui-border)" fill="none">
         <circle v-for="ring in rings" :key="ring" :cx="center.cx" :cy="center.cy" :r="radius * ring" />
         <line
           v-for="axis in axisPoints"
@@ -80,7 +80,7 @@ function trackPointer(event: PointerEvent) {
         :y="axis.labelPoint.y"
         :text-anchor="axis.anchor"
         dominant-baseline="middle"
-        class="fill-muted-foreground"
+        class="fill-(--ui-text-muted)"
       >
         {{ axis.label }}
       </text>
@@ -89,7 +89,9 @@ function trackPointer(event: PointerEvent) {
         :key="polygon.key"
         :points="polygon.points"
         :style="{ fill: polygon.color }"
-        fill-opacity="0.6"
+        fill-opacity="0.35"
+        :stroke="polygon.color"
+        stroke-width="2"
       />
     </svg>
     <ChartTooltip

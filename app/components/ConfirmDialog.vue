@@ -1,30 +1,24 @@
 <script setup lang="ts">
-const { confirmLabel = 'Continue', showCancel = true } = defineProps<{ confirmLabel?: string; showCancel?: boolean }>()
-const open = defineModel<boolean>('open', { default: false })
+const {
+  color = 'error',
+  confirmLabel,
+  description,
+  title,
+} = defineProps<{
+  color?: 'error' | 'primary'
+  confirmLabel: string
+  description: string
+  title: string
+}>()
+const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ confirm: [] }>()
-
-function confirm() {
-  open.value = false
-  emit('confirm')
-}
 </script>
 
 <template>
-  <Dialog v-model:open="open">
-    <slot name="trigger" />
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>Are you absolutely sure?</DialogTitle>
-        <DialogDescription>
-          <slot />
-        </DialogDescription>
-      </DialogHeader>
-      <DialogFooter>
-        <DialogClose v-if="showCancel" as-child>
-          <Button variant="outline">Cancel</Button>
-        </DialogClose>
-        <Button @click="confirm">{{ confirmLabel }}</Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
+  <UModal v-model:open="open" :title="title" :description="description" :ui="{ footer: 'justify-end' }">
+    <template #footer>
+      <UButton color="neutral" variant="ghost" :label="$t('common.cancel')" @click="open = false" />
+      <UButton :color="color" :label="confirmLabel" @click="emit('confirm')" />
+    </template>
+  </UModal>
 </template>

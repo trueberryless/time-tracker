@@ -24,7 +24,31 @@ pnpm check:all
 pnpm test:e2e
 ```
 
-`check:all` runs formatting, lint, typecheck, knip and the unit and integration tests with coverage. `test:e2e` builds the app and runs the Playwright tests in Chromium; run `pnpm exec playwright install chromium` once first. CI runs the same checks on every pull request. See [tests/README.md](tests/README.md) for the layout, conventions and helpers.
+`check:all` runs formatting, lint, typecheck, knip, `pnpm i18n:check`, `pnpm translations:check` and the unit and integration tests with coverage. `test:e2e` builds the app and runs the Playwright tests in Chromium; run `pnpm exec playwright install chromium` once first. CI runs the same checks on every pull request. See [tests/README.md](tests/README.md) for the layout, conventions and helpers.
+
+## Translating the interface
+
+UI strings live in [`i18n/en.json`](i18n/en.json) (the source) with one file per language beside it, such as [`i18n/de.json`](i18n/de.json). To add a language, copy `en.json`, translate the values, and register the locale in [`app/utils/i18n.ts`](app/utils/i18n.ts) with its text direction.
+
+Messages with a count use the language's [CLDR plural categories](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html), separated by `|` in the order zero, one, two, few, many, other, keeping only the categories the language has. English has two forms (`{count} card | {count} cards`), Russian four, Arabic six and Japanese one. A message that reads the same for every count can have a single form. `pnpm i18n:check` verifies the number of forms and that every language has the same keys as `en.json`.
+
+## Checking translations
+
+Most translations were first drafted with AI. They are usually close, but only a native or fluent speaker can tell whether they sound natural. The app is honest about this: languages that nobody has checked yet show a small notice that links to [time-tracker.space/translations](https://time-tracker.space/translations).
+
+### For translators
+
+Open the [review page](https://time-tracker.space/translations/review), pick your language and which part of the interface to review (such as Settings), and read it string by string next to English. Fix anything that sounds wrong right there. Each section has to stay on screen for a moment before you can confirm it, and once every section is confirmed you can approve the file. The Approve button opens a prefilled [🌐 Translation review](https://github.com/trueberryless/time-tracker/issues/new?template=2_translation_check.yaml) issue, and Only send my changes opens a [✏️ Translation fix](https://github.com/trueberryless/time-tracker/issues/new?template=3_translation_fix.yaml) issue that suggests your fixes without approving the file. Your progress is saved in the browser, so you can take breaks. If someone has checked the file before, the review page opens on only the strings that are new or changed since then, and you can still switch to the whole file.
+
+[time-tracker.space/translations](https://time-tracker.space/translations) shows which languages have been checked and credits everyone who checked them. `pnpm i18n:check` already makes sure no language is missing a key, so a complete file can still be an unchecked AI draft.
+
+### For maintainers
+
+- The review page writes a JSON block into the issue with the language, the file, the commit it was reviewed at, the changed strings and, for an approval, the reviewer's fluency. GitHub issue forms can only prefill text fields, which is why this is a JSON text field and not dropdowns.
+- To approve a review, add the `translation-approved` label to the issue. The [Translation review](.github/workflows/translation-review.yaml) workflow validates it (keys exist in English, placeholders and plural forms match, nothing changed on `main` since the review) and applies the changes in place, without reformatting the file. For an approval it also adds an entry (GitHub username, optional name, fluency, date, the reviewed commit, the issue number and a fingerprint for every approved string) to [`app/data/verifications`](app/data/verifications/README.md). If something is wrong, the workflow comments on the issue instead. Fix issues without a JSON block have to be applied by hand.
+- All approved reviews of a language collect in the same `translations/<code>` pull request, which lists every check, credits each translator as co-author and closes all their issues. Each review gets a comment with a before/after table of its changes. Reviews of different languages never touch the same files, so these pull requests don't conflict.
+- When a checked file changes later, only the strings whose English text or translation changed, and new strings, need another review. The app shows the file as "New or changed" instead of "Checked" until someone approves them, and earlier reviewers keep their credit. See [`app/data/verifications`](app/data/verifications/README.md) for how the fingerprints work.
+- `pnpm translations:check` makes sure every file in `app/data/verifications` belongs to an existing translation and is well formed.
 
 ## How data is stored
 
@@ -42,6 +66,14 @@ A sync first reads what the account has, then merges, then writes. The rules are
 Only one timer runs at a time. Starting a timer stops the running one. If two devices each started a timer while they could not sync, the one that started last keeps running, and the other session ends at the moment the newer one started.
 
 A visit is recorded when the app is opened or used again after at least 30 minutes. It can be turned off in the settings.
+
+## Settings
+
+Settings follow the account. The display name, profile picture, accent color, language, export reminder, visits and automations live in one `space.time-tracker.preferences` record (record key `self`), which syncs like every other record. The profile picture is a small data URL inside that record and not a blob, because blobs in a space can currently be read through the public `sync.getBlob` endpoint ([atproto#5435](https://github.com/bluesky-social/atproto/issues/5435)).
+
+Theme, calendar view and single-key shortcuts depend on the device, so they are never synced. The settings page marks them with "This device".
+
+The two automations that suggest finished projects and tasks never change anything on their own. They show a notice on the dashboard that has to be confirmed.
 
 ## Publishing lexicons
 

@@ -17,7 +17,7 @@ beforeEach(async () => {
 
 describe('timers', () => {
   it('stops the running session of a task', async () => {
-    await toggleTaskSession('task-a')
+    await stopTimer()
 
     expect(isTaskRunning(getTask('task-a'))).toBe(false)
     expect(getTask('task-a').sessions).toHaveLength(2)

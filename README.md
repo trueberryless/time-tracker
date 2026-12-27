@@ -1,60 +1,39 @@
-## Time Tracker
+# Time Tracker
 
+[![Nuxt UI](https://img.shields.io/badge/Made%20with-Nuxt%20UI-00DC82?logo=nuxt&labelColor=020420)](https://ui.nuxt.com)
 [![Netlify Status](https://api.netlify.com/api/v1/badges/7cb3870c-1c51-4db7-b447-d22fd33c4173/deploy-status)](https://app.netlify.com/projects/atproto-time-tracker/deploys)
 
-[Time Tracker](https://time-tracker.space) allows you to track your time spent on different projects. To further organize your projects there are also this thing called "tasks" which are basically subfolders of projects with extra features.
+Time Tracker shows you where your time goes. Track it on projects and tasks with one tap, and see it in a calendar and in charts. Your data lives in your own [ATproto](https://atproto.com) account instead of a traditional app database, in a private space that only you can read. It works offline and without an account. Try it at [time-tracker.space](https://time-tracker.space).
 
 ## Features
 
-The key features of this software are listed below:
+- One timer you can start, stop and switch from every page, which keeps running when you close the app
+- Projects and tasks with status, priority and your own order
+- A calendar where you drag sessions to add, move and resize them
+- A dashboard with a date range, comparisons and charts
+- Private by default, with public records only if you choose them
+- Offline first, and in sync between devices when you sign in with ATproto
+- Export as CSV and JSON, and import your backup again
+- Full keyboard navigation, dark and light mode, and accent colors
+- English and German
 
-- **Privacy**:
-  Without an account, all data is only stored locally, which means that nothing is shared via the internet. When you sign in with your ATproto account, your data is stored in a private space in your own repository, so you keep full ownership of it.
+## Translations
 
-- **Your data, everywhere**:
-  Sign in with your Bluesky or any other [ATproto](https://atproto.com) account to use Time Tracker on every device. Data you already tracked on this device is copied to your account on the first sign-in.
+The English text is written by hand. The other languages are drafted with AI and checked by native speakers one by one on the [review page](https://time-tracker.space/translations/review). Until someone has checked a language, the app marks it as an AI draft. See [Checking translations](CONTRIBUTING.md#checking-translations) for how reviews work.
 
-- **OSS**:
-  The whole source code is completely open source which means that everybody can look into it and improve the code we are developing.
+## AI disclosure
 
-- **Clean design**:
-  Thanks to the wonderful [shadcn/ui](https://ui.shadcn.com/) design and [Reka UI](https://reka-ui.com/) the website looks clean and minimalistic with consistent design through and through.
+Time Tracker is built by one developer with a lot of help from AI:
 
-## Development
+- Much of the code was written with the help of AI. A person reviews, tests and ships every change, and is responsible for it.
+- Interface translations are first drafted with AI. Until a native or fluent speaker has checked a language, the app marks it as an AI draft and asks speakers of that language for help. Checks are recorded in [`app/data/verifications`](app/data/verifications/README.md).
 
-Time Tracker is a [Nuxt](https://nuxt.com) app. The ATproto integration is built with [airspace](https://getair.space).
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run, test and publish it.
-
-### ATproto
-
-The OAuth client metadata is served dynamically at `/oauth-client-metadata.json` for the origin of each request, so production, deploy previews and local development all work without configuration. Locally, the app uses a loopback client, so signing in works on `http://127.0.0.1:3000`.
-
-All records live in the `space.time-tracker` namespace:
-
-| Collection                       | Description                                               |
-| -------------------------------- | --------------------------------------------------------- |
-| `space.time-tracker.project`     | A project. The record key is the project identifier.      |
-| `space.time-tracker.task`        | A task, pointing to its project.                          |
-| `space.time-tracker.session`     | A tracked session, pointing to its task.                  |
-| `space.time-tracker.visit`       | One visit of the app, shown in the visits chart.          |
-| `space.time-tracker.preferences` | Display name, profile picture and automation preferences. |
-| `space.time-tracker.vault`       | The private space holding all of the collections above.   |
-
-When a PDS does not support permissioned spaces yet, or the account did not grant access to the private space, your data stays on your device until you explicitly choose to store it as public records. You can stop storing it publicly again at any time, which deletes the public records.
-
-## Star History
-
-<a href="https://star-history.com/#trueberryless/time-tracker&Date">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=trueberryless/time-tracker&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=trueberryless/time-tracker&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=trueberryless/time-tracker&type=Date" />
- </picture>
-</a>
+Contributions made with AI tools are welcome too, as long as they are disclosed in the pull request and reviewed by the person opening it.
 
 ## License
 
 Licensed under the MIT license, Copyright © trueberryless.
 
 See [LICENSE](https://github.com/trueberryless/time-tracker/blob/main/LICENSE) for more information.
+
+Made with ❤️

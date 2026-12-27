@@ -87,7 +87,7 @@ export function useStoreError() {
   return useState('time-tracker-store-error', () => false)
 }
 
-async function writeChanges(db: TrackerDB, changes: Change[]) {
+export async function writeChanges(db: TrackerDB, changes: Change[]) {
   const queuedAt = stamp()
   await db.transaction('rw', db.tables, async () => {
     for (const { collection, rkey, value } of changes) {

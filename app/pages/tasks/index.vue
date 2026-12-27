@@ -1,82 +1,81 @@
 <script setup lang="ts">
-useHead({ title: 'Tasks · Time Tracker' })
+import { useI18n } from 'vue-i18n'
 
 const route = useRoute()
+const { t } = useI18n()
+useHead(() => ({ title: `${t('nav.tasks')} · Time Tracker` }))
+
 const { user } = useTracker()
+const { openProject, openTask } = useEditor()
+const { duration } = useFormat()
+const { priorities, taskStatuses } = useOptions()
 const rows = computed(() => (user.value ? getExtendedTasks(user.value) : []))
-const initialFilters = computed(() => {
-  const project = user.value?.projects.find((p) => p.id === route.query.projectId)
-  return project ? { projectName: [project.name] } : undefined
-})
-const facetedFilters = computed(() => [
-  { columnId: 'projectName', options: getUniqueNames(user.value?.projects.map((p) => p.name) ?? []), title: 'Project' },
-  { columnId: 'status', options: taskStatuses, title: 'Status' },
-  { columnId: 'priority', options: priorities, title: 'Priority' },
+const filteredProject = computed(() =>
+  user.value ? findProject(user.value, String(route.query.project ?? '')) : undefined,
+)
+const facets = computed(() => [
+  {
+    columnId: 'projectName',
+    options: getUniqueNames(user.value?.projects.map(({ name }) => name) ?? []),
+    title: t('fields.project'),
+  },
+  { columnId: 'status', options: taskStatuses.value, title: t('fields.status') },
+  { columnId: 'priority', options: priorities.value, title: t('fields.priority') },
 ])
-
-function getCreateLink(filters: TableFilters) {
-  const selected = filters.projectName
-  if (!Array.isArray(selected) || selected.length !== 1) return '/tasks/new'
-
-  const project = user.value?.projects.find((p) => p.name === selected[0])
-  if (!project) return '/tasks/new'
-  return project.archivedAt ? undefined : `/tasks/new?projectId=${project.id}`
-}
 </script>
 
 <template>
-  <LoadingAlert v-if="!user" />
-  <PageContainer v-else>
-    <div class="flex h-full flex-1 flex-col">
-      <DataTable
-        :key="route.fullPath"
-        title="Tasks"
-        :data="rows"
-        :columns="taskColumns"
-        :initial-filters="initialFilters"
-        :page-sizes="[10, 20, 30, 40, 50]"
-        :create-to="getCreateLink"
-        create-label="Create New Task"
-        :row-to="(row) => `/tasks/${row.id}`"
+  <ClientOnly>
+    <PageSkeleton v-if="!user" />
+    <div v-else class="space-y-6">
+      <PageHeader :title="$t('nav.tasks')">
+        <UButton
+          v-if="rows.length"
+          icon="i-lucide-plus"
+          :label="$t('tasks.new')"
+          @click="openTask({ projectId: filteredProject?.id })"
+        />
+      </PageHeader>
+      <EmptyState
+        v-if="rows.length === 0"
+        icon="i-lucide-list-plus"
+        :title="$t('tasks.emptyTitle')"
+        :description="$t('tasks.emptyBody')"
       >
-        <template #toolbar="{ table }">
-          <DataTableToolbar
-            :table="table"
-            search-column="name"
-            search-placeholder="Filter tasks..."
-            :faceted-filters="facetedFilters"
-          />
-        </template>
+        <UButton v-if="user.projects.length" icon="i-lucide-plus" :label="$t('tasks.new')" @click="openTask()" />
+        <UButton v-else icon="i-lucide-plus" :label="$t('projects.new')" @click="openProject()" />
+      </EmptyState>
+      <DataTable
+        v-else
+        :key="route.fullPath"
+        :rows="rows"
+        :columns="TASK_COLUMNS"
+        :facets="facets"
+        :initial-filters="filteredProject ? { projectName: [filteredProject.name] } : undefined"
+        :label="$t('nav.tasks')"
+        :row-to="(row) => `/tasks/${row.id}`"
+        search="name"
+        :search-label="$t('tasks.search')"
+      >
         <template #cell-name="{ row }">
-          <TableNameCell :name="row.name" :archived="row.projectIsArchived" :running="row.someSessionIsRunning" />
+          <span class="truncate">{{ row.name }}</span>
+          <UBadge v-if="row.isRunning" size="sm" :label="$t('timer.running')" />
+          <UBadge v-if="row.isArchived" size="sm" color="neutral" variant="subtle" :label="$t('fields.archived')" />
         </template>
-        <template #cell-description="{ row }">
-          <div class="flex space-x-2">
-            <span class="max-w-[500px] truncate font-medium">{{ row.description }}</span>
+        <template #cell-projectName="{ row }"><span class="block truncate">{{ row.projectName }}</span></template>
+        <template #cell-status="{ row }"><OptionLabel type="status" :value="row.status" /></template>
+        <template #cell-priority="{ row }"><OptionLabel type="priority" :value="row.priority" /></template>
+        <template #cell-duration="{ row }">
+          <span class="whitespace-nowrap tabular-nums">{{ duration(row.duration) }}</span>
+        </template>
+        <template #actions="{ row }">
+          <div v-if="!row.isArchived" class="flex items-center justify-end gap-1">
+            <TaskTimerButton :task="row" />
+            <TaskMenu :task="row" :project-id="row.projectId" />
           </div>
-        </template>
-        <template #cell-projectName="{ row }">
-          <div class="flex space-x-2">
-            <span class="max-w-[500px] truncate font-medium">{{ row.projectName }}</span>
-          </div>
-        </template>
-        <template #cell-timeSpent="{ row }">
-          <div class="font-medium">{{ formatDurationLong(getCompletedTaskDuration(row)) }}</div>
-        </template>
-        <template #cell-status="{ row }">
-          <OptionLabel class="[&>svg]:text-muted-foreground w-[100px]" :options="taskStatuses" :value="row.status" />
-        </template>
-        <template #cell-priority="{ row }">
-          <OptionLabel class="[&>svg]:text-muted-foreground" :options="priorities" :value="row.priority" />
-        </template>
-        <template #cell-actions="{ row }">
-          <DataTableRowActions
-            :label="row.name"
-            :view-to="`/tasks/${row.id}`"
-            :edit-to="row.projectIsArchived ? undefined : `/tasks/${row.id}/edit`"
-          />
         </template>
       </DataTable>
     </div>
-  </PageContainer>
+    <template #fallback><PageSkeleton /></template>
+  </ClientOnly>
 </template>

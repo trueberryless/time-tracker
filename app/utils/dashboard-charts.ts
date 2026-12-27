@@ -1,142 +1,119 @@
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+import type { BarDatum, ChartSlice, RadarSeries } from '~/utils/chart'
+import type { DateRange } from '~/utils/date-range'
+import { type Flow, FLOWS, PRIORITIES } from '~/utils/models'
+import { getSessionContexts, isSessionInDateRange } from '~/utils/session'
+import type { User } from '~/utils/user'
+
+const MAX_SLICES = 4
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-]
+const YEARS = 10
 
-export function getTaskAmountChartData(user: User, dateRange: DateRange | undefined): ChartSlice[] {
+export function getTasksPerProject(user: User, dateRange: DateRange | undefined, otherLabel: string): ChartSlice[] {
   const counts = user.projects
-    .map((project) => ({
-      name: project.name,
-      tasks: dateRange?.from
-        ? project.tasks.filter((task) => task.sessions.some((session) => isSessionInDateRange(session, dateRange)))
-            .length
-        : project.tasks.length,
+    .map(({ name, tasks }) => ({
+      name,
+      value: tasks.filter(
+        (task) => !dateRange?.from || task.sessions.some((session) => isSessionInDateRange(session, dateRange)),
+      ).length,
     }))
-    .sort((a, b) => b.tasks - a.tasks)
+    .filter(({ value }) => value > 0)
+    .sort((a, b) => b.value - a.value)
+  const slices = counts
+    .slice(0, MAX_SLICES)
+    .map(({ name, value }, index) => ({ color: getChartColor(index), label: name, value }))
+  const other = counts.slice(MAX_SLICES).reduce((total, { value }) => total + value, 0)
 
-  const top = counts.slice(0, 4)
-  const other = counts.slice(4).reduce((total, project) => total + project.tasks, 0)
-
-  return [
-    ...top.map((project, index) => ({
-      color: `hsl(var(--chart-${index + 1}))`,
-      label: project.name,
-      value: project.tasks,
-    })),
-    { color: 'hsl(var(--chart-5))', label: 'Other', value: other },
-  ]
+  return other > 0 ? [...slices, { color: 'var(--chart-other)', label: otherLabel, value: other }] : slices
 }
 
-export function getTaskAmountHelperText(data: ChartSlice[]): string {
-  const nonEmpty = data.filter((slice) => slice.value !== 0)
-  const [first, second] = data
-
-  if (nonEmpty.length >= 2 && first && second) {
-    return `${first.label} has ${(first.value / second.value) * 100 - 100}% more tasks`
-  }
-  if (nonEmpty.length === 1 && first) return `${first.label} has ${pluralize(first.value, 'task')}`
-  return 'Nothing to show'
-}
-
-export function getFlowRadarSeries(user: User, dateRange: DateRange | undefined): RadarSeries[] {
-  const sessions = user.projects.flatMap((project) =>
-    project.tasks.flatMap((task) =>
-      task.sessions
-        .filter((session) => !dateRange?.from || isSessionInDateRange(session, dateRange))
-        .map((session) => ({ flow: session.flow, priority: task.priority })),
-    ),
+export function getFlowPerPriority(
+  user: User,
+  dateRange: DateRange | undefined,
+  getLabel: (priority: string) => string,
+): RadarSeries[] {
+  const sessions = getSessionContexts(user).filter(
+    ({ session }) => !dateRange?.from || isSessionInDateRange(session, dateRange),
   )
-
-  return priorities.map((priority, index) => ({
-    color: `hsl(var(--chart-${index + 1}))`,
-    key: priority.value,
-    label: priority.label,
-    values: flows.map(
-      (flow) => sessions.filter((session) => session.flow === flow.value && session.priority === priority.value).length,
+  return PRIORITIES.toReversed().map((priority, index) => ({
+    color: getChartColor(index),
+    key: priority,
+    label: getLabel(priority),
+    values: FLOWS.map(
+      (flow) => sessions.filter(({ session, task }) => session.flow === flow && task.priority === priority).length,
     ),
   }))
 }
 
-export function getFlowRadarHelperText(series: RadarSeries[]): string {
-  const totalsByFlow = flows.map((flow, index) => ({
-    label: flow.label,
-    total: series.reduce((sum, s) => sum + (s.values[index] ?? 0), 0),
+export function getMainFlow(series: RadarSeries[]): { flow: Flow; share: number } | null {
+  const totals = FLOWS.map((flow, index) => ({
+    flow,
+    total: series.reduce((sum, { values }) => sum + (values[index] ?? 0), 0),
   }))
-  const total = totalsByFlow.reduce((sum, flow) => sum + flow.total, 0)
-  if (total === 0) return 'No sessions during this period.'
+  const total = totals.reduce((sum, item) => sum + item.total, 0)
+  if (total === 0) return null
 
-  const highest = totalsByFlow.reduce((max, flow) => (flow.total > max.total ? flow : max))
-  return `Of ${total} sessions, ${((highest.total / total) * 100).toFixed(2)}% are in "${highest.label}".`
+  const highest = totals.reduce((max, item) => (item.total > max.total ? item : max))
+  return { flow: highest.flow, share: highest.total / total }
 }
 
-export function getVisitsByWeekday(user: User, now = new Date()): VisitsChart {
-  const counts = Array.from({ length: 7 }, () => 0)
-  for (const visit of user.visits) counts[visit.time.getDay()]!++
-
-  return createVisitsChart(
-    WEEK_ORDER.map((day) => ({ label: WEEKDAYS[day]!, shortLabel: WEEKDAYS[day]!.slice(0, 3), value: counts[day]! })),
-    counts[now.getDay()]!,
-    `of average on ${WEEKDAYS[now.getDay()]}`,
-  )
-}
-
-export function getVisitsByMonth(user: User, now = new Date()): VisitsChart {
-  const counts = Array.from({ length: 12 }, () => 0)
-  for (const visit of user.visits) counts[visit.time.getMonth()]!++
-
-  return createVisitsChart(
-    MONTHS.map((month, index) => ({ label: month, shortLabel: month.slice(0, 3), value: counts[index]! })),
-    counts[now.getMonth()]!,
-    `of average in ${MONTHS[now.getMonth()]}`,
-  )
-}
-
-export function getVisitsByYear(user: User, now = new Date()): VisitsChart {
-  const currentYear = now.getFullYear()
-  const years = Array.from({ length: 10 }, (_, index) => currentYear - 9 + index)
-  const counts = new Map(years.map((year) => [year, 0]))
-
-  for (const visit of user.visits) {
-    const year = visit.time.getFullYear()
-    const count = counts.get(year)
-    if (count !== undefined) counts.set(year, count + 1)
+export function getVisitsChart(user: User, group: VisitGroup, locale: string, now = new Date()): VisitsChart {
+  const buckets = createBuckets(group, locale, now)
+  const counts = new Map(buckets.map(({ id }) => [id, 0]))
+  for (const { time } of user.visits) {
+    const id = getBucketId(group, time)
+    if (counts.has(id)) counts.set(id, counts.get(id)! + 1)
   }
 
-  return createVisitsChart(
-    years.map((year) => ({ label: String(year), value: counts.get(year) ?? 0 })),
-    counts.get(currentYear) ?? 0,
-    `of average in ${currentYear}`,
-  )
+  const data = buckets.map(({ id, label, shortLabel }) => ({ label, shortLabel, value: counts.get(id)! }))
+  const filled = data.filter(({ value }) => value > 0)
+  const average = filled.length ? filled.reduce((sum, { value }) => sum + value, 0) / filled.length : 0
+  const currentId = getBucketId(group, now)
+  const current = counts.get(currentId) ?? 0
+
+  return {
+    average,
+    data,
+    period: buckets.find(({ id }) => id === currentId)?.label ?? '',
+    trend: average > 0 ? current / average - 1 : null,
+  }
 }
 
-export function formatVisitPercentage(current: number, average: number): string {
-  const difference = (current / average - 1) * 100
-  return `${difference >= 0 ? '+' : ''}${difference.toFixed(1)}%`
+export function getChartColor(index: number): string {
+  return `var(--chart-${(index % 5) + 1})`
 }
 
-function createVisitsChart(data: BarDatum[], current: number, periodText: string): VisitsChart {
-  const periodsWithVisits = data.filter((datum) => datum.value > 0).length
-  const total = data.reduce((sum, datum) => sum + datum.value, 0)
-  const average = periodsWithVisits > 0 ? total / periodsWithVisits : 0
-
-  return { average, current, data, periodText }
+function getBucketId(group: VisitGroup, date: Date) {
+  if (group === 'week') return date.getDay()
+  return group === 'month' ? date.getMonth() : date.getFullYear()
 }
+
+function createBuckets(group: VisitGroup, locale: string, now: Date) {
+  const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(locale, options).format(date)
+
+  if (group === 'week') {
+    return WEEK_ORDER.map((id) => {
+      const date = new Date(2026, 0, 4 + id)
+      return { id, label: format(date, { weekday: 'long' }), shortLabel: format(date, { weekday: 'short' }) }
+    })
+  }
+  if (group === 'month') {
+    return Array.from({ length: 12 }, (_, id) => {
+      const date = new Date(2026, id, 1)
+      return { id, label: format(date, { month: 'long' }), shortLabel: format(date, { month: 'short' }) }
+    })
+  }
+  return Array.from({ length: YEARS }, (_, index) => {
+    const id = now.getFullYear() - YEARS + 1 + index
+    return { id, label: String(id), shortLabel: String(id) }
+  })
+}
+
+export type VisitGroup = 'month' | 'week' | 'year'
 
 export interface VisitsChart {
   average: number
-  current: number
   data: BarDatum[]
-  periodText: string
+  period: string
+  trend: number | null
 }
