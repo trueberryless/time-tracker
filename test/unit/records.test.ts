@@ -59,6 +59,17 @@ describe('diffRecordSets', () => {
   })
 })
 
+describe('hasSharedRecords', () => {
+  it('compares record keys and ignores the settings every account has', () => {
+    const records = userToRecordSet(createTestUser())
+    const onlySettings = createEmptyRecordSet()
+    onlySettings.settings.self = records.settings.self!
+
+    expect(hasSharedRecords(records, records)).toBe(true)
+    expect(hasSharedRecords(records, onlySettings)).toBe(false)
+  })
+})
+
 describe('applyRecordOperations', () => {
   it('applies the operations without mutating the input', () => {
     const records = createEmptyRecordSet()

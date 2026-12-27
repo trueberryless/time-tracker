@@ -65,6 +65,68 @@ describe('connectAccount', () => {
   })
 })
 
+describe('switching where an account stores its data', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    setAirspaceClient(null)
+  })
+
+  it('uploads the local data again when the private space is empty', async () => {
+    const remote = createEmptyRecordSet()
+    const identity = useCachedAccount('did:plc:empty')
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+
+    await connectAccount(identity)
+
+    expect(getShownProjects()).toEqual(['Alpha'])
+    expect(readStoredProjects(identity.did)).toEqual(['Alpha'])
+    expect(remote).toEqual(syncedRecordsOf(identity.did))
+    expect(Object.keys(remote.session)).toEqual(['session-a', 'session-b'])
+  })
+
+  it('keeps the local data when another device already set up the new space', async () => {
+    const remote = createEmptyRecordSet()
+    remote.settings.self = userToRecordSet(createTestUser()).settings.self!
+    remote.visit['visit-other'] = { time: '2026-02-01T00:00:00.000Z' }
+    const identity = useCachedAccount('did:plc:second')
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+
+    await connectAccount(identity)
+
+    expect(getShownProjects()).toEqual(['Alpha'])
+    expect(Object.keys(remote.project)).toEqual(['project-a'])
+    expect(Object.keys(remote.visit)).toContain('visit-other')
+  })
+
+  it('keeps public data that an outdated private space does not have', async () => {
+    const remote = userToRecordSet(createTestUser())
+    remote.project = {}
+    remote.task = {}
+    remote.session = {}
+    const identity = useCachedAccount('did:plc:outdated', { syncedTarget: 'public' })
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+
+    await connectAccount(identity)
+
+    expect(getShownProjects()).toEqual(['Alpha'])
+    expect(Object.keys(remote.project)).toEqual(['project-a'])
+  })
+
+  it('still removes projects that another device deleted', async () => {
+    const remote = userToRecordSet(createTestUser())
+    remote.project = {}
+    remote.task = {}
+    remote.session = {}
+    const identity = useCachedAccount('did:plc:deleted', { syncedTarget: 'vault' })
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+
+    await connectAccount(identity)
+
+    expect(getShownProjects()).toEqual([])
+    expect(remote.project).toEqual({})
+  })
+})
+
 describe('flushChanges', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -169,13 +231,29 @@ function useSignedIn(did: string): AuthUser {
   return identity
 }
 
-function useCachedAccount(did: string): AuthUser {
+function useCachedAccount(did: string, cache: { syncedTarget?: SyncTarget } = {}): AuthUser {
   localStorage.clear()
   useTrackerUser().value = null
   const user = { ...createTestUser(), id: did }
-  writeLocalJson(getAccountDataKey(did), { synced: userToRecordSet(user), user })
+  writeLocalJson(getAccountDataKey(did), { ...cache, synced: userToRecordSet(user), user })
   showCachedAccount(did)
   return useSignedIn(did)
+}
+
+function getShownProjects() {
+  return useTrackerUser().value?.projects.map((project) => project.name)
+}
+
+function readStoredCache(did: string) {
+  return readLocalJson(getAccountDataKey(did)) as { synced: RecordSet; user: User }
+}
+
+function readStoredProjects(did: string) {
+  return readStoredCache(did).user.projects.map((project) => project.name)
+}
+
+function syncedRecordsOf(did: string) {
+  return readStoredCache(did).synced
 }
 
 function createFakeAirspace(remote: RecordSet, options: FakeAirspaceOptions = {}) {

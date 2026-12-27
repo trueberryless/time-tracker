@@ -12,6 +12,7 @@ const REFRESH_INTERVAL_MS = 60 * 1000
 const SESSION_MESSAGE_RE = /invalid_grant|token.*(expired|revoked)|session.*(expired|revoked|deleted)|401/i
 
 let syncedRecords: RecordSet = createEmptyRecordSet()
+let syncedTarget: SyncTarget | undefined
 let profilePictureBlob: unknown
 let oauthSession: OAuthSession | null = null
 let flushing: Promise<void> | null = null
@@ -69,6 +70,7 @@ export async function connectAccount(identity: AuthUser): Promise<void> {
 
   if (target.value === 'device') {
     syncedRecords = cache?.synced ?? createEmptyRecordSet()
+    syncedTarget = cache?.syncedTarget
     profilePictureBlob = cache?.profilePictureBlob
     showAccountUser(withVisit(cache?.user ?? migrateGuestOrCreate(identity.did, handle)))
     persistAccountCache()
@@ -83,6 +85,7 @@ export function showCachedAccount(did: string) {
   if (!cache) return
 
   syncedRecords = cache.synced
+  syncedTarget = cache.syncedTarget
   profilePictureBlob = cache.profilePictureBlob
   showAccountUser(cache.user)
 }
@@ -102,6 +105,7 @@ export function adoptAccountCacheFromOtherTab(did: string) {
   if (!cache) return
 
   syncedRecords = cache.synced
+  syncedTarget = cache.syncedTarget
   profilePictureBlob = cache.profilePictureBlob
   useTrackerUser().value = cache.user
 }
@@ -216,9 +220,10 @@ async function loadRemote(identity: AuthUser, handle: string, cache: AccountCach
 
     if (isRecordSetEmpty(remote) && !local) {
       syncedRecords = remote
+      syncedTarget = target.value
       showAccountUser(withVisit(migrateGuestOrCreate(identity.did, handle)))
     } else {
-      const base = cache?.synced ?? createEmptyRecordSet()
+      const base = getMergeBase(cache, remote, target.value)
       const isPlaceholder = placeholderFor === identity.did
       const localChanges = (local ? diffRecordSets(base, userToRecordSet(local, profilePictureBlob)) : []).filter(
         (operation) => !isPlaceholder || operation.collection !== 'settings',
@@ -226,6 +231,7 @@ async function loadRemote(identity: AuthUser, handle: string, cache: AccountCach
       const merged = applyRecordOperations(remote, localChanges)
       const previousBlob = profilePictureBlob
       syncedRecords = remote
+      syncedTarget = target.value
       profilePictureBlob = merged.settings[SETTINGS_RKEY]?.profilePicture
       const profilePicture = await resolveProfilePicture(profilePictureBlob, previousBlob, local)
       showAccountUser(withVisit(recordSetToUser(merged, { did: identity.did, handle, profilePicture })))
@@ -286,7 +292,12 @@ async function reloadRemote() {
   const user = useTrackerUser().value
   if (!auth || !user) return
 
-  await loadRemote(auth, auth.handle ?? auth.did, { profilePictureBlob, synced: syncedRecords, user })
+  await loadRemote(auth, auth.handle ?? auth.did, { profilePictureBlob, synced: syncedRecords, syncedTarget, user })
+}
+
+function getMergeBase(cache: AccountCache | null, remote: RecordSet, target: SyncTarget): RecordSet {
+  if (!cache || (cache.syncedTarget && cache.syncedTarget !== target)) return createEmptyRecordSet()
+  return hasSharedRecords(cache.synced, remote) ? cache.synced : createEmptyRecordSet()
 }
 
 function handleSyncFailure(error: unknown, retry: () => Promise<void>) {
@@ -467,6 +478,7 @@ function readAccountCache(did: string): AccountCache | null {
     return {
       profilePictureBlob: raw.profilePictureBlob,
       synced: raw.synced,
+      syncedTarget: raw.syncedTarget,
       user: parseUser(raw.user),
     }
   } catch {
@@ -482,6 +494,7 @@ function persistAccountCache() {
   writeLocalJson(getAccountDataKey(auth.value.did), {
     profilePictureBlob,
     synced: syncedRecords,
+    syncedTarget,
     user: user.value,
   } satisfies StoredAccountCache)
 }
@@ -526,11 +539,13 @@ interface KeyedBatchCollection {
 interface AccountCache {
   profilePictureBlob: unknown
   synced: RecordSet
+  syncedTarget?: SyncTarget
   user: User
 }
 
 interface StoredAccountCache {
   profilePictureBlob: unknown
   synced: RecordSet
+  syncedTarget?: SyncTarget
   user: unknown
 }
