@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { formatDurationFitting, formatDurationLong, formatDurationShort, formatElapsedSeconds } from '~/utils/duration'
+
 describe('formatDurationLong', () => {
   it('lists the non-zero components', () => {
     expect(formatDurationLong(0)).toBe('0 seconds')

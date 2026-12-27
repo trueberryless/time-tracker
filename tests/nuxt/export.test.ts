@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createTestUser } from './utils'
+import { createTestUser } from '../support/user'
 
 describe('convertToCsv', () => {
   it('escapes values and filters by start date', () => {

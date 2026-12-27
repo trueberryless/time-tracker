@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createTestUser } from './utils'
+import { createTestUser } from '../support/user'
 
 describe('getRecentSessionsInfoText', () => {
   it('counts sessions without a date range', () => {
