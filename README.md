@@ -32,14 +32,14 @@ The OAuth client metadata is served dynamically at `/oauth-client-metadata.json`
 
 All records live in the `space.time-tracker` namespace:
 
-| Collection                    | Description                                                      |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `space.time-tracker.project`  | A project. The record key is the project identifier.             |
-| `space.time-tracker.task`     | A task, pointing to its project.                                 |
-| `space.time-tracker.session`  | A tracked session, pointing to its task.                         |
-| `space.time-tracker.visit`    | One visit of the app, shown in the visits chart.                 |
-| `space.time-tracker.settings` | Display name, profile picture, theme and automation preferences. |
-| `space.time-tracker.vault`    | The private space holding all of the collections above.          |
+| Collection                       | Description                                               |
+| -------------------------------- | --------------------------------------------------------- |
+| `space.time-tracker.project`     | A project. The record key is the project identifier.      |
+| `space.time-tracker.task`        | A task, pointing to its project.                          |
+| `space.time-tracker.session`     | A tracked session, pointing to its task.                  |
+| `space.time-tracker.visit`       | One visit of the app, shown in the visits chart.          |
+| `space.time-tracker.preferences` | Display name, profile picture and automation preferences. |
+| `space.time-tracker.vault`       | The private space holding all of the collections above.   |
 
 When a PDS does not support permissioned spaces yet, or the account did not grant access to the private space, your data stays on your device until you explicitly choose to store it as public records. You can stop storing it publicly again at any time, which deletes the public records.
 
