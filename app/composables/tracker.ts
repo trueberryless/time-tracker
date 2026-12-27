@@ -32,7 +32,7 @@ export function updateUser(recipe: (draft: User) => void) {
   const current = useTrackerUser().value
   if (!current) return
 
-  const draft = structuredClone(toRaw(current))
+  const draft = parseUser(JSON.parse(JSON.stringify(current)))
   recipe(draft)
   saveUser(draft)
 }
