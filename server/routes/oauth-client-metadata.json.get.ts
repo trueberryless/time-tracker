@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestHeader, setResponseHeaders } from 'nitro/h3'
 import { clientMetadata } from 'airspace/oauth/metadata'
 
 import { clientMetadataOptions } from '../../shared/atproto/oauth'

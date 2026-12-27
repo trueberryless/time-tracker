@@ -8,6 +8,10 @@ allowBuilds:
   core-js: false
   vue-demi: true
 
+# 4.0.0-20260929 adds a dev-close-sockets Nitro plugin that breaks `nuxt dev`
+overrides:
+  "@nuxt/cli": npm:@nuxt/cli-nightly@4.0.0-20260923-082744-ba05517
+
 trustPolicy: no-downgrade
 trustPolicyIgnoreAfter: 43200
 # Releases have no provenance after 1.5.2, so `no-downgrade` flags every recent version.
