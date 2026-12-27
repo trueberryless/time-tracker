@@ -24,20 +24,7 @@ The key features of this software are listed below:
 
 Time Tracker is a [Nuxt](https://nuxt.com) app. The ATproto integration is built with [airspace](https://getair.space).
 
-```sh
-pnpm install
-pnpm dev
-```
-
-| Command                 | Description                                                                       |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| `pnpm dev`              | Starts the development server on `http://127.0.0.1:3000`.                         |
-| `pnpm build`            | Builds the app for production.                                                    |
-| `pnpm test`             | Runs the unit tests.                                                              |
-| `pnpm check:all`        | Runs formatting, linting, type, unused code and unit test checks.                 |
-| `pnpm contrast:build`   | Regenerates `app/assets/css/contrast.css` after changing a theme in `themes.css`. |
-| `pnpm lexicons:build`   | Writes the `space.time-tracker.*` lexicon documents to `./lexicons`.              |
-| `pnpm lexicons:publish` | Publishes the lexicons for the identity in `AUTHORITY_IDENTITY`.                  |
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run, test and publish it.
 
 ### ATproto
 
@@ -55,19 +42,6 @@ All records live in the `space.time-tracker` namespace:
 | `space.time-tracker.vault`    | The private space holding all of the collections above.          |
 
 When a PDS does not support permissioned spaces yet, or the account did not grant access to the private space, your data stays on your device until you explicitly choose to store it as public records. You can stop storing it publicly again at any time, which deletes the public records.
-
-### Publishing lexicons
-
-Permissioned spaces only work once the `space.time-tracker.*` lexicons are published and resolvable. They are published to the account that the `_lexicon.time-tracker.space` DNS TXT record points to (`did=<did of that account>`). After changing [`shared/atproto/lexicons.ts`](shared/atproto/lexicons.ts):
-
-```sh
-export AUTHORITY_IDENTITY=time-tracker.space
-export AIRSPACE_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
-pnpm lexicons:plan
-pnpm lexicons:publish
-```
-
-`lexicons:plan` builds the JSON into `lexicons/` and shows what would be created or updated without writing anything; it does not need the app password. `lexicons:publish` writes the changes.
 
 ## Star History
 

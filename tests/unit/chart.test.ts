@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import { getDonutSectors, getNiceTicks } from '~/utils/chart'
+
 describe('getNiceTicks', () => {
   it('rounds the maximum up to a nice step', () => {
     expect(getNiceTicks(19)).toEqual([0, 5, 10, 15, 20])

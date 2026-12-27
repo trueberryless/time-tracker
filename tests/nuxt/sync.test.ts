@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { createTestUser } from './utils'
+import { createTestUser } from '../support/user'
 
 describe('connectAccount', () => {
   beforeEach(() => {

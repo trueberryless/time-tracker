@@ -11,8 +11,14 @@
     "lexicons/**",
     "public/data/**",
     "pnpm-lock.yaml",
+    ".github/template-files.json",
+    ".github/labeler.yaml",
+    ".github/workflows/format.yaml",
+    ".github/workflows/labeler.yaml",
+    ".github/workflows/welcome-bot.yaml",
+    ".github/renovate.json",
     "pnpm-workspace.yaml",
-    ".github/**"
+    "tests/fixtures/**"
   ],
   "sortPackageJson": false
 }
