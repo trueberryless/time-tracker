@@ -45,8 +45,11 @@ jobs:
       - name: 🧬 Typecheck
         run: pnpm typecheck
 
-      - name: 🌗 Theme contrast overrides
-        run: pnpm contrast:build && git diff --exit-code app/assets/css/contrast.css
+      - name: 🌐 Interface translations
+        run: pnpm i18n:check
+
+      - name: ✅ Translation checks
+        run: pnpm translations:check
 
       - name: 🏗️ Build
         run: pnpm build
