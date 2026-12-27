@@ -65,6 +65,66 @@ describe('connectAccount', () => {
   })
 })
 
+describe('flushChanges', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    setAirspaceClient(null)
+  })
+
+  it('creates, updates and deletes records', async () => {
+    const remote = userToRecordSet(createTestUser())
+    const identity = useCachedAccount('did:plc:write')
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    await connectAccount(identity)
+
+    updateUser((draft) => {
+      draft.projects[0]!.name = 'Renamed'
+      draft.projects[0]!.tasks.pop()
+      draft.projects.push({ ...createProject(), id: 'project-new', name: 'New' })
+    })
+    await flushChanges()
+
+    expect(useSyncState().status.value).toBe('idle')
+    expect(remote.project['project-a']).toMatchObject({ name: 'Renamed' })
+    expect(remote.project['project-new']).toMatchObject({ name: 'New' })
+    expect(Object.keys(remote.task)).toEqual(['task-a'])
+  })
+
+  it('stores the data as public records after the opt-in', async () => {
+    const remote = createEmptyRecordSet()
+    const identity = useCachedAccount('did:plc:public')
+    setAirspaceClient(createFakeAirspace(remote, { supportsSpaces: false }) as unknown as TrackerAirspace)
+    await connectAccount(identity)
+    expect(useSyncState().target.value).toBe('device')
+    expect(remote).toEqual(createEmptyRecordSet())
+
+    await enablePublicStorage(identity.did)
+
+    expect(useSyncState().status.value).toBe('idle')
+    expect(Object.keys(remote.project)).toEqual(['project-a'])
+    expect(remote.settings.self).toMatchObject({ username: 'tester' })
+  })
+
+  it('recovers when another device created the same record first', async () => {
+    vi.useFakeTimers()
+    const remote = userToRecordSet(createTestUser())
+    const identity = useCachedAccount('did:plc:conflict')
+    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    await connectAccount(identity)
+
+    remote.project['project-new'] = { name: 'Remote', position: 1, priority: 'low', status: 'planned' }
+    updateUser((draft) => {
+      draft.projects.push({ ...createProject(), id: 'project-new', name: 'Local' })
+    })
+    await vi.waitFor(() => expect(useSyncState().status.value).toBe('failed'))
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(useSyncState().status.value).toBe('idle')
+    expect(remote.project['project-new']).toMatchObject({ name: 'Local' })
+  })
+})
+
 describe('refreshFromRemote', () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -109,6 +169,15 @@ function useSignedIn(did: string): AuthUser {
   return identity
 }
 
+function useCachedAccount(did: string): AuthUser {
+  localStorage.clear()
+  useTrackerUser().value = null
+  const user = { ...createTestUser(), id: did }
+  writeLocalJson(getAccountDataKey(did), { synced: userToRecordSet(user), user })
+  showCachedAccount(did)
+  return useSignedIn(did)
+}
+
 function createFakeAirspace(remote: RecordSet, options: FakeAirspaceOptions = {}) {
   let failingLoads = options.failingLoads ?? 0
 
@@ -125,35 +194,74 @@ function createFakeAirspace(remote: RecordSet, options: FakeAirspaceOptions = {}
     }
   }
 
-  const builder = new Proxy(
-    {},
-    {
-      get: (_, collection: RecordCollection) =>
-        collection === 'settings'
-          ? {
-              delete: () => delete remote.settings.self,
-              put: (value: RecordValue) => (remote.settings.self = value),
-            }
-          : {
-              delete: (rkey: string) => delete remote[collection][rkey],
-              put: (rkey: string, value: RecordValue) => (remote[collection][rkey] = value),
-            },
+  const settings = {
+    get: async () => (remote.settings.self ? { value: { ...remote.settings.self } } : null),
+    put: async (value: RecordValue) => {
+      remote.settings.self = value
     },
-  )
+  }
+
+  function assertExists(collection: RecordCollection, rkey: string) {
+    if (!(rkey in remote[collection])) throw new Error(`Could not find a record with key: ${collection}/${rkey}`)
+  }
+
+  function createBuilder(writes: (() => void)[]) {
+    return new Proxy(
+      {},
+      {
+        get: (_, collection: RecordCollection) => ({
+          create: (value: RecordValue, { rkey }: { rkey: string }) =>
+            writes.push(() => {
+              if (rkey in remote[collection]) throw new Error(`Record already exists: ${collection}/${rkey}`)
+              remote[collection][rkey] = value
+            }),
+          delete: (rkey = SETTINGS_RKEY) =>
+            writes.push(() => {
+              assertExists(collection, rkey)
+              delete remote[collection][rkey]
+            }),
+          put: (...args: [string, RecordValue] | [RecordValue]) =>
+            writes.push(() => {
+              const [rkey, value] = args.length === 2 ? args : [SETTINGS_RKEY, args[0]]
+              assertExists(collection, rkey)
+              remote[collection][rkey] = value
+            }),
+        }),
+      },
+    )
+  }
+
+  async function batch(build: (value: unknown) => void) {
+    const writes: (() => void)[] = []
+    build(createBuilder(writes))
+    const before = cloneRecordSet(remote)
+    try {
+      for (const write of writes) write()
+    } catch (error) {
+      Object.assign(remote, before)
+      throw error
+    }
+  }
+
+  const collections = {
+    project: createCollection('project'),
+    session: createCollection('session'),
+    settings,
+    task: createCollection('task'),
+    visit: createCollection('visit'),
+  }
 
   return {
+    ...collections,
+    batch,
     blobs: { upload: async () => ({ blob: {} }), url: async () => null },
     identity: async () => ({ did: 'did:plc:fake', handle: 'tester.test', service: 'https://pds.test' }),
     vault: {
-      batch: async (build: (value: unknown) => void) => build(builder),
+      ...collections,
+      batch,
       blobs: { url: async () => null },
       manage: { ensure: async () => ({}) },
-      project: createCollection('project'),
-      session: createCollection('session'),
-      settings: { get: async () => (remote.settings.self ? { value: { ...remote.settings.self } } : null) },
-      supported: async () => true,
-      task: createCollection('task'),
-      visit: createCollection('visit'),
+      supported: async () => options.supportsSpaces ?? true,
     },
   }
 }
@@ -161,4 +269,5 @@ function createFakeAirspace(remote: RecordSet, options: FakeAirspaceOptions = {}
 interface FakeAirspaceOptions {
   failingLoads?: number
   loadGate?: Promise<void>
+  supportsSpaces?: boolean
 }
