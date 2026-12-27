@@ -49,3 +49,9 @@ export function readSessionValue(key: string): string | null {
     return null
   }
 }
+
+export function removeSessionValue(key: string) {
+  try {
+    sessionStorage.removeItem(key)
+  } catch {}
+}

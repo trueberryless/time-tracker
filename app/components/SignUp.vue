@@ -30,7 +30,7 @@ async function signIn() {
   signingIn.value = true
   signInError.value = null
   try {
-    await signInWithAtproto(identifier)
+    await signInWithAtproto(identifier, { redirect: `${window.location.pathname}${window.location.search}` })
   } catch (error) {
     console.error('[time-tracker] The ATproto sign-in failed.', error)
     signInError.value = 'We could not start the sign-in. Please check your handle and try again.'

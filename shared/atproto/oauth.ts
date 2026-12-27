@@ -16,4 +16,4 @@ export function clientMetadataOptions(baseUrl: string): ClientMetadataOptions {
   }
 }
 
-export const fallbackScopes = baseScopes
+export const FALLBACK_SCOPES = [baseScopes]

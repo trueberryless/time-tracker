@@ -82,7 +82,7 @@ export const lexicons = defineLexicons('space.time-tracker', {
 
   vault: space(['project', 'task', 'session', 'visit', 'settings'], {
     key: 'self',
-    name: 'Time Tracker',
+    title: 'Time Tracker',
     description: 'Private projects, tasks, sessions, visits and settings.',
   }),
 })

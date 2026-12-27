@@ -10,13 +10,13 @@ describe('connectAccount', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    setAirspaceClient(null)
+    _setAirspace(null)
   })
 
   it('loads the remote data into the app', async () => {
     const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
     const identity = useSignedIn('did:plc:load')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
 
@@ -28,7 +28,7 @@ describe('connectAccount', () => {
     vi.useFakeTimers()
     const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
     const identity = useSignedIn('did:plc:retry')
-    setAirspaceClient(createFakeAirspace(remote, { failingLoads: 1 }) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote, { failingLoads: 1 }) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
     expect(useSyncState().status.value).toBe('failed')
@@ -50,7 +50,7 @@ describe('connectAccount', () => {
       user: { ...createTestUser(), id: identity.did, username: 'remote-name' },
     })
     showCachedAccount(identity.did)
-    setAirspaceClient(createFakeAirspace(remote, { loadGate }) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote, { loadGate }) as unknown as TrackerAirspace)
 
     const connecting = connectAccount(identity)
     await Promise.resolve()
@@ -68,13 +68,13 @@ describe('connectAccount', () => {
 describe('switching where an account stores its data', () => {
   afterEach(() => {
     vi.useRealTimers()
-    setAirspaceClient(null)
+    _setAirspace(null)
   })
 
   it('uploads the local data again when the private space is empty', async () => {
     const remote = createEmptyRecordSet()
     const identity = useCachedAccount('did:plc:empty')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
 
@@ -89,7 +89,7 @@ describe('switching where an account stores its data', () => {
     remote.settings.self = userToRecordSet(createTestUser()).settings.self!
     remote.visit['visit-other'] = { time: '2026-02-01T00:00:00.000Z' }
     const identity = useCachedAccount('did:plc:second')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
 
@@ -104,7 +104,7 @@ describe('switching where an account stores its data', () => {
     remote.task = {}
     remote.session = {}
     const identity = useCachedAccount('did:plc:outdated', { syncedTarget: 'public' })
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
 
@@ -118,7 +118,7 @@ describe('switching where an account stores its data', () => {
     remote.task = {}
     remote.session = {}
     const identity = useCachedAccount('did:plc:deleted', { syncedTarget: 'vault' })
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
 
     await connectAccount(identity)
 
@@ -130,13 +130,13 @@ describe('switching where an account stores its data', () => {
 describe('flushChanges', () => {
   afterEach(() => {
     vi.useRealTimers()
-    setAirspaceClient(null)
+    _setAirspace(null)
   })
 
   it('creates, updates and deletes records', async () => {
     const remote = userToRecordSet(createTestUser())
     const identity = useCachedAccount('did:plc:write')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
     await connectAccount(identity)
 
     updateUser((draft) => {
@@ -155,7 +155,7 @@ describe('flushChanges', () => {
   it('stores the data as public records after the opt-in', async () => {
     const remote = createEmptyRecordSet()
     const identity = useCachedAccount('did:plc:public')
-    setAirspaceClient(createFakeAirspace(remote, { supportsSpaces: false }) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote, { supportsSpaces: false }) as unknown as TrackerAirspace)
     await connectAccount(identity)
     expect(useSyncState().target.value).toBe('device')
     expect(remote).toEqual(createEmptyRecordSet())
@@ -171,7 +171,7 @@ describe('flushChanges', () => {
     vi.useFakeTimers()
     const remote = userToRecordSet(createTestUser())
     const identity = useCachedAccount('did:plc:conflict')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
     await connectAccount(identity)
 
     remote.project['project-new'] = { name: 'Remote', position: 1, priority: 'low', status: 'planned' }
@@ -190,7 +190,7 @@ describe('flushChanges', () => {
 describe('refreshFromRemote', () => {
   afterEach(() => {
     vi.useRealTimers()
-    setAirspaceClient(null)
+    _setAirspace(null)
   })
 
   it('picks up changes made on another device', async () => {
@@ -199,7 +199,7 @@ describe('refreshFromRemote', () => {
     useTrackerUser().value = null
     const remote = userToRecordSet({ ...createTestUser(), username: 'remote-name' })
     const identity = useSignedIn('did:plc:refresh')
-    setAirspaceClient(createFakeAirspace(remote) as unknown as TrackerAirspace)
+    _setAirspace(createFakeAirspace(remote) as unknown as TrackerAirspace)
     await connectAccount(identity)
 
     remote.project['project-other'] = { name: 'From another device', position: 5, priority: 'low', status: 'planned' }
