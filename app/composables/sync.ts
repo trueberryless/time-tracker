@@ -12,6 +12,7 @@ const REFRESH_INTERVAL_MS = 60 * 1000
 const SESSION_MESSAGE_RE = /invalid_grant|token.*(expired|revoked)|session.*(expired|revoked|deleted)|401/i
 
 let syncedRecords: RecordSet = createEmptyRecordSet()
+let syncedTarget: SyncTarget | undefined
 let profilePictureBlob: unknown
 let oauthSession: OAuthSession | null = null
 let flushing: Promise<void> | null = null
@@ -69,6 +70,7 @@ export async function connectAccount(identity: AuthUser): Promise<void> {
 
   if (target.value === 'device') {
     syncedRecords = cache?.synced ?? createEmptyRecordSet()
+    syncedTarget = cache?.syncedTarget
     profilePictureBlob = cache?.profilePictureBlob
     showAccountUser(withVisit(cache?.user ?? migrateGuestOrCreate(identity.did, handle)))
     persistAccountCache()
@@ -83,6 +85,7 @@ export function showCachedAccount(did: string) {
   if (!cache) return
 
   syncedRecords = cache.synced
+  syncedTarget = cache.syncedTarget
   profilePictureBlob = cache.profilePictureBlob
   showAccountUser(cache.user)
 }
@@ -102,6 +105,7 @@ export function adoptAccountCacheFromOtherTab(did: string) {
   if (!cache) return
 
   syncedRecords = cache.synced
+  syncedTarget = cache.syncedTarget
   profilePictureBlob = cache.profilePictureBlob
   useTrackerUser().value = cache.user
 }
@@ -154,7 +158,7 @@ export async function disablePublicStorage(did: string) {
   status.value = 'syncing'
   try {
     const remote = await fetchRecordSet(airspace, 'public')
-    await writeInChunks(airspace, 'public', diffRecordSets(remote, createEmptyRecordSet()))
+    await writeInChunks(airspace, 'public', remote, diffRecordSets(remote, createEmptyRecordSet()))
   } catch (error) {
     console.error('[time-tracker] Failed to delete your public records.', error)
     status.value = 'failed'
@@ -193,7 +197,7 @@ export async function deleteAccountData(): Promise<void> {
 
   if (airspace && (target.value === 'vault' || target.value === 'public')) {
     const remote = await fetchRecordSet(airspace, target.value)
-    await writeInChunks(airspace, target.value, diffRecordSets(remote, createEmptyRecordSet()))
+    await writeInChunks(airspace, target.value, remote, diffRecordSets(remote, createEmptyRecordSet()))
     if (target.value === 'vault' && (await airspace.vault.manage.exists().catch(() => false))) {
       await airspace.vault.manage.delete()
     }
@@ -216,9 +220,10 @@ async function loadRemote(identity: AuthUser, handle: string, cache: AccountCach
 
     if (isRecordSetEmpty(remote) && !local) {
       syncedRecords = remote
+      syncedTarget = target.value
       showAccountUser(withVisit(migrateGuestOrCreate(identity.did, handle)))
     } else {
-      const base = cache?.synced ?? createEmptyRecordSet()
+      const base = getMergeBase(cache, remote, target.value)
       const isPlaceholder = placeholderFor === identity.did
       const localChanges = (local ? diffRecordSets(base, userToRecordSet(local, profilePictureBlob)) : []).filter(
         (operation) => !isPlaceholder || operation.collection !== 'settings',
@@ -226,6 +231,7 @@ async function loadRemote(identity: AuthUser, handle: string, cache: AccountCach
       const merged = applyRecordOperations(remote, localChanges)
       const previousBlob = profilePictureBlob
       syncedRecords = remote
+      syncedTarget = target.value
       profilePictureBlob = merged.settings[SETTINGS_RKEY]?.profilePicture
       const profilePicture = await resolveProfilePicture(profilePictureBlob, previousBlob, local)
       showAccountUser(withVisit(recordSetToUser(merged, { did: identity.did, handle, profilePicture })))
@@ -236,7 +242,6 @@ async function loadRemote(identity: AuthUser, handle: string, cache: AccountCach
     placeholderFor = null
     status.value = 'idle'
     lastError.value = null
-    retryDelay = MIN_RETRY_MS
     persistAccountCache()
     await flushChanges()
   } catch (error) {
@@ -267,7 +272,7 @@ async function runFlush() {
 
   try {
     const operations = diffRecordSets(syncedRecords, userToRecordSet(user.value, profilePictureBlob))
-    await writeInChunks(airspace, target.value, operations, (chunk) => {
+    await writeInChunks(airspace, target.value, syncedRecords, operations, (chunk) => {
       syncedRecords = applyRecordOperations(syncedRecords, chunk)
       persistAccountCache()
     })
@@ -278,8 +283,21 @@ async function runFlush() {
     console.error('[time-tracker] Failed to save your changes to your ATproto repository.', error)
     status.value = 'failed'
     lastError.value = describeError(error)
-    handleSyncFailure(error, flushChanges)
+    handleSyncFailure(error, reloadRemote)
   }
+}
+
+async function reloadRemote() {
+  const auth = useAuthUser().value
+  const user = useTrackerUser().value
+  if (!auth || !user) return
+
+  await loadRemote(auth, auth.handle ?? auth.did, { profilePictureBlob, synced: syncedRecords, syncedTarget, user })
+}
+
+function getMergeBase(cache: AccountCache | null, remote: RecordSet, target: SyncTarget): RecordSet {
+  if (!cache || (cache.syncedTarget && cache.syncedTarget !== target)) return createEmptyRecordSet()
+  return hasSharedRecords(cache.synced, remote) ? cache.synced : createEmptyRecordSet()
 }
 
 function handleSyncFailure(error: unknown, retry: () => Promise<void>) {
@@ -311,30 +329,45 @@ function handleSyncFailure(error: unknown, retry: () => Promise<void>) {
 async function writeInChunks(
   airspace: TrackerAirspace,
   target: 'vault' | 'public',
+  existing: RecordSet,
   operations: RecordOperation[],
   onChunkWritten?: (chunk: RecordOperation[]) => void,
 ) {
   for (let index = 0; index < operations.length; index += BATCH_SIZE) {
     const chunk = operations.slice(index, index + BATCH_SIZE)
-    await writeOperations(airspace, target, chunk)
+    await writeOperations(airspace, target, existing, chunk)
     onChunkWritten?.(chunk)
   }
 }
 
-async function writeOperations(airspace: TrackerAirspace, target: 'vault' | 'public', operations: RecordOperation[]) {
-  if (operations.length === 0) return
+async function writeOperations(
+  airspace: TrackerAirspace,
+  target: 'vault' | 'public',
+  existing: RecordSet,
+  operations: RecordOperation[],
+) {
+  const settings = operations.find((operation) => operation.collection === 'settings' && operation.type === 'put')
+  if (settings?.type === 'put') {
+    const source = target === 'vault' ? airspace.vault : airspace
+    await source.settings.put(settings.value as never)
+  }
+
+  const batched = operations.filter((operation) => operation !== settings)
+  if (batched.length === 0) return
 
   const build = (builder: Parameters<Parameters<TrackerAirspace['batch']>[0]>[0]) => {
-    for (const operation of operations) {
+    for (const operation of batched) {
       if (operation.collection === 'settings') {
-        if (operation.type === 'put') builder.settings.put(operation.value as never)
-        else builder.settings.delete()
+        builder.settings.delete()
         continue
       }
 
-      const collection = builder[operation.collection] as unknown as KeyedBatchCollection
-      if (operation.type === 'put') collection.put(operation.rkey, operation.value)
-      else collection.delete(operation.rkey)
+      const { collection: name, rkey } = operation
+      const collection = builder[name] as unknown as KeyedBatchCollection
+      if (operation.type === 'delete') collection.delete(rkey)
+      else if (rkey in existing[name]) collection.put(rkey, operation.value)
+      // A batched `put` fails for records that do not exist yet.
+      else collection.create(operation.value, { rkey })
     }
   }
 
@@ -442,7 +475,12 @@ function readAccountCache(did: string): AccountCache | null {
   if (!raw?.user) return null
 
   try {
-    return { profilePictureBlob: raw.profilePictureBlob, synced: raw.synced, user: parseUser(raw.user) }
+    return {
+      profilePictureBlob: raw.profilePictureBlob,
+      synced: raw.synced,
+      syncedTarget: raw.syncedTarget,
+      user: parseUser(raw.user),
+    }
   } catch {
     return null
   }
@@ -456,6 +494,7 @@ function persistAccountCache() {
   writeLocalJson(getAccountDataKey(auth.value.did), {
     profilePictureBlob,
     synced: syncedRecords,
+    syncedTarget,
     user: user.value,
   } satisfies StoredAccountCache)
 }
@@ -492,6 +531,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'failed' | 'offline'
 export type SpaceAccess = 'unknown' | 'granted' | 'denied' | 'unsupported'
 
 interface KeyedBatchCollection {
+  create: (value: unknown, options: { rkey: string }) => void
   delete: (rkey: string) => void
   put: (rkey: string, value: unknown) => void
 }
@@ -499,11 +539,13 @@ interface KeyedBatchCollection {
 interface AccountCache {
   profilePictureBlob: unknown
   synced: RecordSet
+  syncedTarget?: SyncTarget
   user: User
 }
 
 interface StoredAccountCache {
   profilePictureBlob: unknown
   synced: RecordSet
+  syncedTarget?: SyncTarget
   user: unknown
 }

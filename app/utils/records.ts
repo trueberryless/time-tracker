@@ -140,6 +140,12 @@ export function isRecordSetEmpty(records: RecordSet): boolean {
   return RECORD_COLLECTIONS.every((collection) => Object.keys(records[collection]).length === 0)
 }
 
+export function hasSharedRecords(a: RecordSet, b: RecordSet): boolean {
+  return RECORD_COLLECTIONS.some(
+    (collection) => collection !== 'settings' && Object.keys(a[collection]).some((rkey) => rkey in b[collection]),
+  )
+}
+
 function serializeRecord(value: RecordValue | undefined) {
   if (!value) return ''
   return JSON.stringify(
