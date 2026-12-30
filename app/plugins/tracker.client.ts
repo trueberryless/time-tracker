@@ -14,7 +14,13 @@ export default defineNuxtPlugin(() => {
     requestSync(0)
   }
 
-  watch([connected, online], () => requestSync(0))
-  useEventListener(document, 'visibilitychange', refresh)
+  watch([connected, online], () => {
+    requireFullSync()
+    requestSync(0)
+  })
+  useEventListener(document, 'visibilitychange', () => {
+    requireFullSync()
+    refresh()
+  })
   useIntervalFn(refresh, REFRESH_EVERY_MS)
 })

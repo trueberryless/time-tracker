@@ -1,15 +1,20 @@
 import { ScopeError, SpacesUnsupportedError } from 'airspace'
 
 import type { OutboxOp } from '~/utils/db'
-import type { SyncPlan, SyncPush } from '~/utils/merge'
+import type { RemoteMaps, RowMaps, SyncPlan, SyncPush } from '~/utils/merge'
+import type { PreferencesValue, SessionValue, TaskValue } from '~/utils/records'
 
+const FULL_SYNC_MS = 5 * 60 * 1000
 const LOCK_NAME = 'time-tracker-sync'
+const MAX_PARTIAL_OPS = 10
 const MAX_RETRY_MS = 5 * 60 * 1000
 const MIN_RETRY_MS = 5 * 1000
 const PUBLIC_OPT_IN_PREFIX = 'time-tracker-public:'
 const PUSH_BATCH_SIZE = 100
 const PUSH_DELAY_MS = 300
 
+let fullSync: { at: number; key: string } | null = null
+let fullSyncRequests = 0
 let inflight: Promise<void> | null = null
 let needsRerun = false
 let pushTimer: ReturnType<typeof setTimeout> | undefined
@@ -19,6 +24,7 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 export function _resetSyncState(): void {
   clearTimeout(pushTimer)
   clearTimeout(retryTimer)
+  fullSync = null
   inflight = null
   needsRerun = false
   retryDelay = MIN_RETRY_MS
@@ -68,6 +74,10 @@ export function requestSync(delay = PUSH_DELAY_MS): void {
   clearTimeout(pushTimer)
   if (!useConnected().value) return
   pushTimer = setTimeout(() => void syncNow(), delay)
+}
+
+export function requireFullSync(): void {
+  fullSyncRequests++
 }
 
 export function syncNow(): Promise<void> {
@@ -123,6 +133,7 @@ async function runUntilSettled() {
     if (error instanceof ScopeError) useVaultAccess().value = 'missing'
     if (error instanceof SpacesUnsupportedError) useSpacesSupport().supported.value = false
     console.error('[time-tracker] Failed to sync with your account.', error)
+    fullSync = null
     failed.value = true
     retryTimer = setTimeout(() => void syncNow(), retryDelay)
     retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS)
@@ -141,36 +152,84 @@ async function syncOnce() {
 
   const remoteTarget = target.value
   const db = getDb()
+  const key = `${fullSyncRequests}:${did}:${remoteTarget}`
+  const isMigrating = remoteTarget === 'vault' && usePublicStorage().value
+  const isRecent = fullSync?.key === key && Date.now() - fullSync.at < FULL_SYNC_MS
+  if (isRecent && !isMigrating && (await syncQueued(db, remoteTarget, profile))) return
+
+  const at = Date.now()
   if (remoteTarget === 'vault') await requireAirspace().vault.manage.ensure()
   const remote = await fetchRemote(remoteTarget)
-  const { plan, queuedAt } = await applyRemote(db, remote)
+  await sendPlan(db, remoteTarget, profile, (await applyRemote(db, remote))!)
+  fullSync = { at, key }
+  hasSynced.value = true
+
+  if (isMigrating) {
+    await deleteRemoteRecords('public')
+    forgetPublicOptIn(did)
+  }
+}
+
+async function syncQueued(db: TrackerDB, target: RemoteTarget, profile: string): Promise<boolean> {
+  const queued = await db.outbox.toArray()
+  if (queued.length === 0) return true
+  if (queued.length > MAX_PARTIAL_OPS) return false
+
+  const refs = await collectRefs(db, queued)
+  const applied = await applyRemote(db, await fetchRecords(target, refs), refs)
+  if (!applied) return false
+
+  await sendPlan(db, target, profile, applied)
+  return true
+}
+
+async function sendPlan(db: TrackerDB, target: RemoteTarget, profile: string, { plan, queuedAt }: AppliedPlan) {
   if (useProfile().value === profile) await reloadStore()
   announceChange()
   if (plan.stopped.length > 0) useStoppedTimers().value = plan.stopped
 
   for (const batch of chunks(plan.pushes, PUSH_BATCH_SIZE)) {
-    await sendPushes(remoteTarget, batch)
+    await sendPushes(target, batch)
     await confirmPushes(db, batch, queuedAt)
   }
-  hasSynced.value = true
+}
 
-  if (remoteTarget === 'vault' && usePublicStorage().value) {
-    await deleteRemoteRecords('public')
-    forgetPublicOptIn(did)
+async function collectRefs(db: TrackerDB, queued: OutboxOp[]): Promise<RecordRefs> {
+  const refs: RecordRefs = new Map()
+  const add = (collection: CollectionName, rkey: string) => refs.set(outboxKey(collection, rkey), { collection, rkey })
+
+  add('preferences', PREFERENCES_RKEY)
+  for (const { collection, rkey } of queued) add(collection, rkey)
+  for (const { collection, rkey } of refs.values()) {
+    const row = await tableFor(db, collection).get(rkey)
+    const parent = row && getParent(collection, row.value)
+    if (parent) add(parent.collection, parent.rkey)
   }
+  return refs
+}
+
+function getParent(collection: CollectionName, value: RecordValue) {
+  if (collection === 'session') return { collection: 'task' as const, rkey: (value as SessionValue).task }
+  if (collection === 'task') return { collection: 'project' as const, rkey: (value as TaskValue).project }
+  return null
 }
 
 export function useStoppedTimers() {
   return useState<string[]>('time-tracker-stopped-timers', () => [])
 }
 
-async function applyRemote(db: TrackerDB, remote: RemoteMaps): Promise<AppliedPlan> {
+async function applyRemote(db: TrackerDB, remote: RemoteMaps, refs?: RecordRefs): Promise<AppliedPlan | null> {
   return db.transaction('rw', db.tables, async () => {
     const local = createRowMaps()
     for (const collection of COLLECTIONS) {
-      for (const row of await tableFor(db, collection).toArray()) local[collection].set(row.rkey, row)
+      for (const row of await tableFor(db, collection).toArray()) {
+        if (!refs || refs.has(outboxKey(collection, row.rkey))) local[collection].set(row.rkey, row)
+      }
     }
-    const queued = new Map((await db.outbox.toArray()).map((op) => [op.key, op]))
+    const ops = await db.outbox.toArray()
+    const queued = new Map(ops.filter((op) => !refs || refs.has(op.key)).map((op) => [op.key, op]))
+    if (refs && needsFullSync({ local, queued, refs, remote })) return null
+
     const now = stamp()
     const plan = planSync({ local, newStorageId: nextTid(), now, queued, remote })
 
@@ -185,16 +244,40 @@ async function applyRemote(db: TrackerDB, remote: RemoteMaps): Promise<AppliedPl
 
     const pending = new Map(plan.pushes.map((push) => [outboxKey(push.collection, push.rkey), push]))
     await db.outbox.bulkDelete([...queued.keys()].filter((key) => !pending.has(key)))
-    const ops = [...pending].map(([key, { collection, op, rkey }]): OutboxOp => ({
+    const nextOps = [...pending].map(([key, { collection, op, rkey }]): OutboxOp => ({
       collection,
       key,
       op: op === 'delete' ? 'delete' : 'put',
       queuedAt: queued.get(key)?.queuedAt ?? now,
       rkey,
     }))
-    await db.outbox.bulkPut(ops)
-    return { plan, queuedAt: new Map(ops.map((op) => [op.key, op.queuedAt])) }
+    await db.outbox.bulkPut(nextOps)
+    return { plan, queuedAt: new Map(nextOps.map((op) => [op.key, op.queuedAt])) }
   })
+}
+
+function needsFullSync({ local, queued, refs, remote }: PartialSync) {
+  const preferences = local.preferences.get(PREFERENCES_RKEY)?.base as PreferencesValue | undefined
+  const theirs = remote.preferences.get(PREFERENCES_RKEY) as PreferencesValue | undefined
+  if (!preferences?.storageId || preferences.storageId !== theirs?.storageId) return true
+
+  const deletesParent = [...queued.values()].some(
+    ({ collection, op }) => op === 'delete' && (collection === 'project' || collection === 'task'),
+  )
+  if (deletesParent) return true
+
+  return COLLECTIONS.some((collection) =>
+    [...local[collection].values()].some(({ base, rkey, value }) => {
+      const isQueued = queued.get(outboxKey(collection, rkey))?.op === 'put'
+      if (!remote[collection].has(rkey) && (base || !isQueued)) return true
+
+      const parent = getParent(collection, value)
+      if (parent && !refs.has(outboxKey(parent.collection, parent.rkey))) return true
+
+      if (collection !== 'session' || (value as SessionValue).end) return false
+      return !base || Boolean((base as SessionValue).end)
+    }),
+  )
 }
 
 async function confirmPushes(db: TrackerDB, pushes: SyncPush[], queuedAt: Map<string, string>) {
@@ -236,6 +319,26 @@ function toRemoteMap(collection: CollectionName, records: { rkey: string; value:
   return map
 }
 
+async function fetchRecords(target: RemoteTarget, refs: RecordRefs): Promise<RemoteMaps> {
+  const airspace = requireAirspace()
+  const source = target === 'vault' ? airspace.vault : airspace
+  const records = await Promise.all(
+    [...refs.values()].map(async ({ collection, rkey }) => {
+      const record = await (collection === 'preferences' ? source.preferences.get() : source[collection].get(rkey))
+      return { collection, records: record ? [{ rkey, value: record.value }] : [] }
+    }),
+  )
+
+  const remote = createRowMaps() as unknown as RemoteMaps
+  for (const collection of COLLECTIONS) {
+    remote[collection] = toRemoteMap(
+      collection,
+      records.filter((entry) => entry.collection === collection).flatMap((entry) => entry.records),
+    )
+  }
+  return remote
+}
+
 async function sendPushes(target: RemoteTarget, pushes: SyncPush[]) {
   const airspace = requireAirspace()
   const source = target === 'vault' ? airspace.vault : airspace
@@ -266,6 +369,7 @@ function forgetPublicOptIn(did: string) {
     localStorage.removeItem(`${PUBLIC_OPT_IN_PREFIX}${did}`)
   } catch {}
   usePublicStorage().value = false
+  requireFullSync()
 }
 
 function isSameRow(a: Row<RecordValue>, b: Row<RecordValue> | undefined) {
@@ -284,6 +388,15 @@ interface AppliedPlan {
   plan: SyncPlan
   /** When each pushed change was queued, to notice edits made while it was sent. */
   queuedAt: Map<string, string>
+}
+
+type RecordRefs = Map<string, { collection: CollectionName; rkey: string }>
+
+interface PartialSync {
+  local: RowMaps
+  queued: Map<string, OutboxOp>
+  refs: RecordRefs
+  remote: RemoteMaps
 }
 
 interface BatchCollection {
