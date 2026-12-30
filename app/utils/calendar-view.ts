@@ -19,6 +19,10 @@ export const WEEK_STARTS_ON = 1
 export const SNAP_MINUTES = 15
 export const MINUTES_PER_DAY = 24 * 60
 
+const EVENT_LINE_HEIGHT = 16
+const EVENT_PADDING = 4
+const COMPACT_EVENT_LINE_HEIGHT = 12
+
 export function getViewRange(view: CalendarView, date: Date): CalendarRange {
   switch (view) {
     case 'month':
@@ -91,6 +95,15 @@ export function getEventsOnDay(events: CalendarEvent[], day: Date, now = new Dat
   return events
     .filter((event) => event.start.getTime() <= dayEnd && (event.end ?? now).getTime() >= dayStart)
     .sort((a, b) => a.start.getTime() - b.start.getTime())
+}
+
+export function isCompactEvent(height: number): boolean {
+  return height < EVENT_PADDING + EVENT_LINE_HEIGHT
+}
+
+export function getEventLineCount(height: number): number {
+  if (isCompactEvent(height)) return height < COMPACT_EVENT_LINE_HEIGHT ? 0 : 1
+  return Math.floor((height - EVENT_PADDING) / EVENT_LINE_HEIGHT)
 }
 
 export function snapMinutes(minutes: number, step = SNAP_MINUTES): number {

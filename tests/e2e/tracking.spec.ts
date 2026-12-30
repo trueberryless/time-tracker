@@ -111,6 +111,39 @@ test('moves a session in the calendar with the keyboard', async ({ page }) => {
   await expect(page.getByRole('main').getByText(/ is now /)).toBeAttached()
 })
 
+test('never cuts off text in short calendar sessions', async ({ page }) => {
+  await page.goto('/')
+  await createProject(page, 'Garden')
+  await createTask(page, 'Water plants')
+  await page.goto('/sessions')
+  await page.getByRole('tab', { name: 'Week' }).click()
+  const session = page.getByRole('region', { name: /^Hours/ }).getByRole('button', { name: /flow: / })
+  const dialog = page.getByRole('dialog', { name: /session/ })
+
+  await page.getByRole('button', { name: 'Add session' }).click()
+  await dialog.getByRole('button', { name: /^Task/ }).click()
+  await page.getByRole('option', { name: /Water plants/ }).click()
+  await dialog.getByLabel('Start').fill('08:00')
+  await dialog.getByLabel('End', { exact: true }).fill('08:15')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+
+  for (const [end, lines] of [
+    ['8:15', 1],
+    ['8:30', 1],
+    ['8:45', 2],
+    ['9:00', 2],
+    ['9:15', 3],
+  ] as const) {
+    await expect(session).toHaveAccessibleName(new RegExp(end))
+    await expect(session.getByRole('paragraph')).toHaveCount(lines)
+    const sessionBox = (await session.boundingBox())!
+    const lineBox = (await session.getByRole('paragraph').last().boundingBox())!
+    expect(lineBox.y + lineBox.height).toBeLessThanOrEqual(sessionBox.y + sessionBox.height)
+    await session.press('Alt+Shift+ArrowDown')
+  }
+})
+
 test('leaves the example without touching own data', async ({ page }) => {
   await openExample(page)
   await page.getByRole('button', { name: 'Leave example' }).click()

@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   type CalendarEvent,
   getDaySegments,
+  getEventLineCount,
   getEventsOnDay,
   getMonthWeeks,
   getViewRange,
+  isCompactEvent,
   moveEvent,
   resizeEvent,
   shiftDate,
@@ -113,6 +115,18 @@ describe('getEventsOnDay', () => {
     ]
 
     expect(getEventsOnDay(events, new Date(2026, 8, 28)).map((event) => event.id)).toEqual(['early', 'late'])
+  })
+})
+
+describe('getEventLineCount', () => {
+  it('counts only the lines that fit completely', () => {
+    expect([8, 12, 24, 35, 36, 48, 51, 52].map(getEventLineCount)).toEqual([0, 1, 1, 1, 2, 2, 2, 3])
+  })
+})
+
+describe('isCompactEvent', () => {
+  it('is true when a regular line does not fit', () => {
+    expect([12, 19, 20].map(isCompactEvent)).toEqual([true, true, false])
   })
 })
 

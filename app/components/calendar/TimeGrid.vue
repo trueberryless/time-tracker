@@ -165,9 +165,18 @@ function handleEventKeydown(event: KeyboardEvent, calendarEvent: CalendarEvent) 
   else emit('change', calendarEvent, moveEvent(calendarEvent, step + dayStep * MINUTES_PER_DAY, now))
 }
 
+function getSegmentHeight(segment: DaySegment) {
+  return ((segment.endMinute - segment.startMinute) / 60) * HOUR_HEIGHT
+}
+
+function getSegmentLines(segment: DaySegment) {
+  const { end, projectName, start, taskName } = segment.event
+  return [taskName, projectName, timeRange(start, end)].slice(0, getEventLineCount(getSegmentHeight(segment)))
+}
+
 function getSegmentStyle(segment: DaySegment) {
   return {
-    height: `${((segment.endMinute - segment.startMinute) / MINUTES_PER_DAY) * GRID_HEIGHT}px`,
+    height: `${getSegmentHeight(segment)}px`,
     left: `calc(${(segment.column / segment.columns) * 100}% + 2px)`,
     top: `${(segment.startMinute / MINUTES_PER_DAY) * GRID_HEIGHT}px`,
     width: `calc(${100 / segment.columns}% - 4px)`,
@@ -272,7 +281,8 @@ interface MoveState {
             :aria-label="getEventLabel(segment.event)"
             :aria-describedby="segment.event.isReadOnly ? undefined : 'calendar-shortcuts'"
             :class="[
-              'absolute overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs select-none focus-visible:z-20',
+              'absolute overflow-hidden rounded-md border-l-4 px-2 text-left select-none focus-visible:z-20',
+              isCompactEvent(getSegmentHeight(segment)) ? 'text-[10px] leading-3' : 'py-1 text-xs',
               segment.event.isReadOnly
                 ? 'cursor-pointer border-dashed'
                 : 'cursor-grab touch-none active:cursor-grabbing',
@@ -293,9 +303,13 @@ interface MoveState {
             @pointercancel="drag = null"
             @keydown="handleEventKeydown($event, segment.event)"
           >
-            <p class="truncate font-medium">{{ segment.event.taskName }}</p>
-            <p class="truncate">{{ segment.event.projectName }}</p>
-            <p class="truncate">{{ timeRange(segment.event.start, segment.event.end) }}</p>
+            <p
+              v-for="(line, index) in getSegmentLines(segment)"
+              :key="index"
+              :class="['truncate', index === 0 && 'font-medium']"
+            >
+              {{ line }}
+            </p>
             <div
               v-if="!segment.event.isReadOnly && segment.event.end && !segment.continuesAfter"
               class="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
