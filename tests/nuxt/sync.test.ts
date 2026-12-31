@@ -1,7 +1,9 @@
 import { ScopeError } from 'airspace'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createFakeStorage } from '../support/airspace'
+import type { RecordValues } from '~/utils/records'
+
+import { createFakeStorage, type FakeStorage } from '../support/airspace'
 import { signIn } from '../support/session'
 import { createTestStore } from '../support/user'
 
@@ -117,6 +119,170 @@ describe('syncNow', () => {
     expect(useSync().status.value).toBe('device')
     expect(storage.public.project.size).toBe(0)
     expect(storage.vault.project.size).toBe(0)
+  })
+})
+
+describe('sync after a full comparison', () => {
+  async function setUp() {
+    const airspace = await signIn()
+    await fillStore()
+    await syncNow()
+    airspace.vault.session.list.mockClear()
+    return airspace
+  }
+
+  function getTask() {
+    return useTrackerUser().value.projects[0]!.tasks[0]!
+  }
+
+  function editRemote<C extends 'session' | 'task'>(
+    storage: FakeStorage,
+    collection: C,
+    rkey: string,
+    changes: Partial<RecordValues[C]>,
+  ) {
+    const value = storage[collection].get(rkey)!
+    storage[collection].set(rkey, { ...value, ...changes, updatedAt: stamp() } as RecordValues[C])
+  }
+
+  it('sends a change without downloading everything', async () => {
+    const { storage, vault } = await setUp()
+    await updateTask({ ...getTask(), name: 'Weeding' })
+    await syncNow()
+
+    expect(storage.vault.task.get('task-a')).toMatchObject({ name: 'Weeding' })
+    expect(vault.session.list).not.toHaveBeenCalled()
+    expect(await getPending()).toBe(0)
+  })
+
+  it('downloads nothing when there is nothing to send', async () => {
+    const { vault } = await setUp()
+    await syncNow()
+
+    expect(vault.session.list).not.toHaveBeenCalled()
+    expect(vault.task.get).not.toHaveBeenCalled()
+  })
+
+  it('compares everything again after a while', async () => {
+    const { storage } = await setUp()
+    editRemote(storage.vault, 'task', 'task-a', { name: 'Elsewhere' })
+    vi.useFakeTimers({ now: Date.now() + 5 * 60 * 1000, toFake: ['Date'] })
+    await syncNow()
+
+    expect(getValues().task['task-a']).toMatchObject({ name: 'Elsewhere' })
+  })
+
+  it('compares everything again when asked to', async () => {
+    const { storage } = await setUp()
+    storage.vault.session.delete('session-a')
+    requireFullSync()
+    await syncNow()
+
+    expect(getValues().session['session-a']).toBeUndefined()
+  })
+
+  it('merges an edit of the same record made on another device', async () => {
+    const { storage } = await setUp()
+    editRemote(storage.vault, 'task', 'task-a', { description: 'Elsewhere' })
+    await updateTask({ ...getTask(), name: 'Weeding' })
+    await syncNow()
+
+    const merged = { description: 'Elsewhere', name: 'Weeding' }
+    expect(storage.vault.task.get('task-a')).toMatchObject(merged)
+    expect(getValues().task['task-a']).toMatchObject(merged)
+  })
+
+  it('keeps a record that was deleted elsewhere but edited here, with its task', async () => {
+    const { storage } = await setUp()
+    for (const collection of ['project', 'task', 'session'] as const) storage.vault[collection].clear()
+    await commitChanges([
+      { collection: 'session', rkey: 'session-a', value: { ...getValues().session['session-a']!, updatedAt: stamp() } },
+    ])
+    await syncNow()
+
+    expect([...storage.vault.session.keys()]).toEqual(['session-a'])
+    expect(storage.vault.task.has('task-a')).toBe(true)
+    expect(storage.vault.project.has('project-a')).toBe(true)
+    expect(getValues().session['session-b']).toBeUndefined()
+  })
+
+  it('brings back a task that was deleted elsewhere when time was added to it here', async () => {
+    const { storage } = await setUp()
+    storage.vault.task.delete('task-a')
+    storage.vault.session.delete('session-a')
+    await commitChanges([
+      { collection: 'session', rkey: 'session-new', value: { ...getValues().session['session-a']! } },
+    ])
+    await syncNow()
+
+    expect(storage.vault.task.has('task-a')).toBe(true)
+    expect(storage.vault.session.has('session-new')).toBe(true)
+    expect(storage.vault.session.has('session-a')).toBe(false)
+  })
+
+  it('keeps a task another device added time to when it is deleted here', async () => {
+    const { storage } = await setUp()
+    const session = storage.vault.session.get('session-a')!
+    storage.vault.session.set('session-remote', { ...session })
+    await commitChanges([
+      { collection: 'session', rkey: 'session-a', value: null },
+      { collection: 'task', rkey: 'task-a', value: null },
+    ])
+    await syncNow()
+
+    expect(storage.vault.task.has('task-a')).toBe(true)
+    expect(storage.vault.session.has('session-remote')).toBe(true)
+    expect(storage.vault.session.has('session-a')).toBe(false)
+  })
+
+  it('deletes a session unless it was edited elsewhere since', async () => {
+    const { storage, vault } = await setUp()
+    await commitChanges([{ collection: 'session', rkey: 'session-a', value: null }])
+    await syncNow()
+
+    expect(storage.vault.session.has('session-a')).toBe(false)
+
+    await commitChanges([{ collection: 'session', rkey: 'session-b', value: null }])
+    vi.useFakeTimers({ now: Date.now() + 1000, toFake: ['Date'] })
+    editRemote(storage.vault, 'session', 'session-b', { description: 'Elsewhere' })
+    await syncNow()
+
+    expect(getValues().session['session-b']).toMatchObject({ description: 'Elsewhere' })
+    expect(storage.vault.session.has('session-b')).toBe(true)
+    expect(vault.session.list).not.toHaveBeenCalled()
+  })
+
+  it('stops a timer started on another device when one starts here', async () => {
+    const { storage } = await setUp()
+    const session = getValues().session['session-a']!
+    const start = new Date(Date.now() - 2000).toISOString()
+    storage.vault.session.set('session-remote', { ...session, end: undefined, start })
+    await commitChanges([
+      { collection: 'session', rkey: 'session-new', value: { ...session, end: undefined, start: stamp() } },
+    ])
+    await syncNow()
+
+    expect(storage.vault.session.get('session-remote')).toMatchObject({ end: expect.any(String) })
+  })
+
+  it('uploads everything after the storage was set up again elsewhere', async () => {
+    const { storage } = await setUp()
+    for (const records of Object.values(storage.vault)) records.clear()
+    storage.vault.preferences.set('self', { storageId: 'other', updatedAt: stamp() })
+    await updateTask({ ...getTask(), name: 'Weeding' })
+    await syncNow()
+
+    expect([...storage.vault.session.keys()].toSorted()).toEqual(['session-a', 'session-b'])
+  })
+
+  it('uploads public records again when public storage is turned back on', async () => {
+    const { storage } = await signIn({ supported: false })
+    await fillStore()
+    await enablePublicStorage()
+    await disablePublicStorage()
+    await enablePublicStorage()
+
+    expect(storage.public.session.size).toBe(2)
   })
 })
 

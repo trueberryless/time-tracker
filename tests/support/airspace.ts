@@ -77,6 +77,10 @@ function createSource(storage: FakeStorage) {
 
 function createCollection(storage: FakeStorage, name: CollectionName) {
   return {
+    get: vi.fn(async (rkey: string) => {
+      const value = storage[name].get(rkey)
+      return value ? { rkey, value: structuredClone(value) } : null
+    }),
     list: vi.fn(async () => [...storage[name]].map(([rkey, value]) => ({ rkey, value: structuredClone(value) }))),
   }
 }

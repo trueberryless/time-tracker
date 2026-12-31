@@ -56,7 +56,9 @@ Every change is saved on the device first. Each profile has its own IndexedDB da
 
 A change also goes into the `outbox` table. [`useSync.ts`](app/composables/useSync.ts) sends it to the account, at once when online and otherwise when the connection is back, and retries after failures. Projects, tasks, sessions, visits and settings go into the private `space.time-tracker.vault` space of the account. If the PDS has no spaces, or the account did not allow the private space, everything stays on the device until the person chooses to store it as public records. They can turn that off again, which deletes the public records. When the private space becomes available, the data moves there and the public records are deleted.
 
-A sync first reads what the account has, then merges, then writes. The rules are plain functions in [`app/utils/merge.ts`](app/utils/merge.ts):
+A full sync reads everything the account has, then merges, then writes. It runs when the app is opened, comes back to the foreground or goes online again, after a failure, and otherwise at most every five minutes. In between, a change only reads the records it touches, their task and project, and the settings. It still does a full sync if it starts a timer, deletes a task or project, sends more than ten changes, or finds that one of those records was deleted elsewhere. Changes made on another device while the app stays in the foreground can therefore take five minutes to show up.
+
+The rules are plain functions in [`app/utils/merge.ts`](app/utils/merge.ts):
 
 - Each row remembers the value both sides had after the last sync (`base`). Changes to different fields of a record are both kept. If both sides changed the same field, the newer `updatedAt` wins.
 - A record that is missing in the account was deleted on another device, unless it was changed here since. A deletion loses against an edit made after it.
